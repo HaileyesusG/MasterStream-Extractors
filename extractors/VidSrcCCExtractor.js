@@ -342,9 +342,7 @@
   /**
    * Decodes all data-sN attributes in an episode page and returns
    * iframe src URLs in priority order:
-   *   Server 3 (data-s3) → Server 2 (data-s2) → Server 1 (data-s1) → rest
-   *
-   * Server 3 is prioritized first because Server 1 & Server 2 are under heavy load.
+   *   Server 2 (data-s2) → Server 3 (data-s3) → Server 1 (data-s1) → rest
    */
   function decodePagePlayers(episodeHtml) {
     var regex = /data-s(\d+)="([^"]+)"/g;
@@ -370,8 +368,8 @@
       }
     }
 
-    // Priority: Server 3 (highest priority) → Server 2 → Server 1 → others
-    return server3.concat(server2, server1, others);
+    // Priority: Server 2 (highest priority) → Server 3 → Server 1 → others
+    return server2.concat(server3, server1, others);
   }
 
   // ─── AMHARIC CATALOG (Dynamic + Static Fallback) ───────────────────────────

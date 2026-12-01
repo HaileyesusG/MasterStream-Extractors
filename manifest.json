@@ -1,5 +1,5 @@
 {
-    "version":  409,
+    "version":  410,
     "providerPriority":  [
                              "LordFlix",
                              "Videasy",
@@ -74,7 +74,7 @@
                                  },
                       "VidSrcCC":  {
                                        "file":  "extractors/VidSrcCCExtractor.js",
-                                       "hash":  "640E145681D5C053A3E2735AAFD4B20E",
+                                       "hash":  "9369AC1E112EB2BC93BE1FC2465273FB",
                                        "nativeMode":  false,
                                        "mediaTypes":  [
                                                           "movie",

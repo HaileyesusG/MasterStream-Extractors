@@ -368,8 +368,8 @@
       }
     }
 
-    // Priority: Server 2 (highest priority) → Server 3 → Server 1 → others
-    return server2.concat(server3, server1, others);
+    // Priority: Server 3 (highest priority) → Server 2 → Server 1 → others
+    return server3.concat(server2, server1, others);
   }
 
   // ─── AMHARIC CATALOG (Dynamic + Static Fallback) ───────────────────────────

@@ -1,10 +1,10 @@
 {
-  "version": 189,
+  "version": 190,
   "providerPriority": [
-    "LordFlix",
     "CineJoy",
     "VixSrc",
     "Videasy",
+    "LordFlix",
     "VidSrcCC",
     "VidFast",
     "Vidlink",

@@ -524,9 +524,9 @@
       return null;
     }
 
-    // Use /pli/ native playback route (playlists with pre-stamped segment tokens)
+    // Use /pli/ native playback route (playlists with pre-stamped variant & segment tokens)
     streamUrls = streamUrls.map(function (u) {
-      return typeof u === 'string' ? u.replace('/pl/', '/pli/') : u;
+      return typeof u === 'string' ? u.replace(/\/plp?\//, '/pli/') : u;
     });
 
     // 7. Mint stream token for playback
@@ -671,7 +671,7 @@
       var data = await res.json();
       if (!data || !data.url) return null;
 
-      var rawUrl = data.url.replace(/([?&])token=[^&]*/g, '').replace(/[?&]$/, '');
+      var rawUrl = data.url.replace(/([?&])token=[^&]*/g, '').replace(/[?&]$/, '').replace(/\/plp?\//, '/pli/');
       var u = new URL(rawUrl);
       var streamOrigin = u.origin;
       var now = Math.floor(Date.now() / 1000);
@@ -840,14 +840,8 @@
           return false;
         }
 
-        var parsedCandidate = new URL(lines[0], url);
-        if (!parsedCandidate.search && url.indexOf('token=') > -1) {
-          var tokMatch = url.match(/[?&](token=[^&]+)/);
-          if (tokMatch) {
-            parsedCandidate.search = '?' + tokMatch[1];
-          }
-        }
-        var candidateUrl = parsedCandidate.href;
+        // Use the exact URL ExoPlayer will resolve (do not inject ?token= if the playlist omitted it)
+        var candidateUrl = new URL(lines[0], url).href;
 
         // If master playlist with variant qualities (#EXT-X-STREAM-INF), fetch variant playlist
         if (initialText.indexOf('#EXT-X-STREAM-INF') > -1 || candidateUrl.indexOf('.m3u8') > -1) {
@@ -892,6 +886,12 @@
             headers: segHeaders,
             signal: controller ? controller.signal : undefined
           });
+
+          if (segRes && segRes.status >= 400) {
+            if (timeoutId) clearTimeout(timeoutId);
+            console.warn(TAG + ' ❌ Media segment returned HTTP ' + segRes.status + ' — rejecting false positive');
+            return false;
+          }
 
           if (segRes && (segRes.status === 200 || segRes.status === 206)) {
             if (typeof segRes.arrayBuffer === 'function') {

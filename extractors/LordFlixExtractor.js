@@ -538,20 +538,31 @@
       'Origin': effectiveOrigin,
     };
 
-    var primaryUrl = streamUrls[0];
-    var token = await fetchStreamToken(primaryUrl, effectiveReferer, effectiveOrigin, config ? config.apiToken : null, id);
+    var finalUrl = null;
+    for (var suIdx = 0; suIdx < streamUrls.length; suIdx++) {
+      var candidateStreamUrl = streamUrls[suIdx];
+      var token = await fetchStreamToken(candidateStreamUrl, effectiveReferer, effectiveOrigin, config ? config.apiToken : null, id);
 
-    if (!token) {
-      console.warn(TAG + ' ⚠️ Token mint failed (generate.php unavailable) — rejecting direct result');
-      return null;
+      if (!token) {
+        console.warn(TAG + ' ⚠️ Token mint failed for stream [' + (suIdx + 1) + '/' + streamUrls.length + '] (generate.php unavailable)');
+        continue;
+      }
+
+      var candidateFinalUrl = candidateStreamUrl + (candidateStreamUrl.indexOf('?') > -1 ? '&' : '?') + 'token=' + encodeURIComponent(token);
+
+      // Deeply validate stream playability down to media segments before declaring success
+      var isPlayable = await isStreamPlayable(candidateFinalUrl, streamHeaders);
+      if (!isPlayable) {
+        console.warn(TAG + ' ❌ Stream [' + (suIdx + 1) + '/' + streamUrls.length + '] health check failed — trying next');
+        continue;
+      }
+
+      finalUrl = candidateFinalUrl;
+      break;
     }
 
-    var finalUrl = primaryUrl + (primaryUrl.indexOf('?') > -1 ? '&' : '?') + 'token=' + encodeURIComponent(token);
-
-    // Deeply validate stream playability down to media segments before declaring success
-    var isPlayable = await isStreamPlayable(finalUrl, streamHeaders);
-    if (!isPlayable) {
-      console.warn(TAG + ' ❌ Direct stream health check failed (unplayable segments / 403 / dead) — rejecting false positive');
+    if (!finalUrl) {
+      console.warn(TAG + ' ❌ All ' + streamUrls.length + ' stream(s) failed token mint or health check — rejecting direct result');
       return null;
     }
 
@@ -829,7 +840,14 @@
           return false;
         }
 
-        var candidateUrl = lines[0].indexOf('http') === 0 ? lines[0] : new URL(lines[0], url).href;
+        var parsedCandidate = new URL(lines[0], url);
+        if (!parsedCandidate.search && url.indexOf('token=') > -1) {
+          var tokMatch = url.match(/[?&](token=[^&]+)/);
+          if (tokMatch) {
+            parsedCandidate.search = '?' + tokMatch[1];
+          }
+        }
+        var candidateUrl = parsedCandidate.href;
 
         // If master playlist with variant qualities (#EXT-X-STREAM-INF), fetch variant playlist
         if (initialText.indexOf('#EXT-X-STREAM-INF') > -1 || candidateUrl.indexOf('.m3u8') > -1) {

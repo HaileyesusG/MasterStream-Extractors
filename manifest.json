@@ -1,5 +1,5 @@
 {
-    "version":  413,
+    "version":  414,
     "providerPriority":  [
                              "LordFlix",
                              "CineJoy",
@@ -74,7 +74,7 @@
                                  },
                       "VidSrcCC":  {
                                        "file":  "extractors/VidSrcCCExtractor.js",
-                                       "hash":  "9369AC1E112EB2BC93BE1FC2465273FB",
+                                       "hash":  "7A24FE6E24DE6ACB65C4F347DE6FBF42",
                                        "nativeMode":  false,
                                        "mediaTypes":  [
                                                           "movie",
@@ -83,7 +83,7 @@
                                    },
                       "LordFlix":  {
                                        "file":  "extractors/LordFlixExtractor.js",
-                                       "hash":  "6C87F4BA377E9EBE621D34AEE36A724A",
+                                       "hash":  "F1F67D425B4B6EB768001CBCED2DF44E",
                                        "mediaTypes":  [
                                                           "movie",
                                                           "tv"

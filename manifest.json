@@ -1,5 +1,5 @@
 {
-    "version":  414,
+    "version":  415,
     "providerPriority":  [
                              "LordFlix",
                              "CineJoy",
@@ -83,7 +83,7 @@
                                    },
                       "LordFlix":  {
                                        "file":  "extractors/LordFlixExtractor.js",
-                                       "hash":  "F1F67D425B4B6EB768001CBCED2DF44E",
+                                       "hash":  "A12ED2E8BA60D47A18B4E1FBF0672AB0",
                                        "mediaTypes":  [
                                                           "movie",
                                                           "tv"

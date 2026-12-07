@@ -1098,19 +1098,26 @@
     }
 
     // 1. Direct extraction (native client residential IP + local V8 or remote Hermes WASM decryption)
-    try {
-      console.log(TAG + ' 🔄 Starting direct client extraction...');
-      var directResult = await extractDirect(id, isTvShow, season, episode);
-      if (directResult && directResult.url) {
-        var dirWithDub = await attachAmharicAudioTrack(directResult, tmdbId, isTvShow, season, episode, title);
-        if (dirWithDub && dirWithDub.url) {
-          console.log(TAG + ' 🚀 Direct client extraction succeeded');
-          return dirWithDub;
+    var idsToTry = [id];
+    if (tmdbId && String(tmdbId) !== String(id)) {
+      idsToTry.push(tmdbId);
+    }
+    for (var idIdx = 0; idIdx < idsToTry.length; idIdx++) {
+      var tryId = idsToTry[idIdx];
+      try {
+        console.log(TAG + ' 🔄 Starting direct client extraction' + (idIdx > 0 ? ' (TMDB fallback: ' + tryId + ')' : '') + '...');
+        var directResult = await extractDirect(tryId, isTvShow, season, episode);
+        if (directResult && directResult.url) {
+          var dirWithDub = await attachAmharicAudioTrack(directResult, tmdbId, isTvShow, season, episode, title);
+          if (dirWithDub && dirWithDub.url) {
+            console.log(TAG + ' 🚀 Direct client extraction succeeded');
+            return dirWithDub;
+          }
+          console.warn(TAG + ' ⚠️ Direct stream rejected by health check');
         }
-        console.warn(TAG + ' ⚠️ Direct stream rejected by health check');
+      } catch (directErr) {
+        console.warn(TAG + ' ⚠️ Direct extraction failed: ' + (directErr.message || directErr));
       }
-    } catch (directErr) {
-      console.warn(TAG + ' ⚠️ Direct extraction failed: ' + (directErr.message || directErr));
     }
 
     // 2. Fast backend fallback

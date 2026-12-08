@@ -377,18 +377,21 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
       // Preferred server query order — edit here to change priority (GitHub hot-update)
       // Server IDs: prism=Prism(MULTI), singularity=Edge(HD), flux=Flux(HD),
       //             pulse=Pulse(HD), volt=Volt(HD), nimbus=Nimbus(HD), citadel=Citadel(MULTI)
-            // Server priority rank: Prism (0), Edge (1), Flux (2), Pulse (3), Volt (4), Nimbus (5), Citadel (6)
+      // Server priority rank: Edge (0), Prism (1), Zephyr (2), Flux (3), Pulse (4), Volt (5), Nimbus (6), Comet (7), Ember (8), Citadel (9)
       function getServerRank(s) {
         if (!s) return 999;
         var label = ((s && s.label) || '').toLowerCase();
         var id = ((s && s.id) || String(s)).toLowerCase();
-        if (label === 'prism' || id === 'prism') return 0;
-        if (label === 'edge' || id === 'singularity' || id === 'evion' || id === 'edge') return 1;
-        if (label === 'flux' || id === 'flux') return 2;
-        if (label === 'pulse' || id === 'pulse') return 3;
-        if (label === 'volt' || id === 'volt') return 4;
-        if (label === 'nimbus' || id === 'nimbus') return 5;
-        if (label === 'citadel' || id === 'citadel') return 6;
+        if (label === 'edge' || id === 'singularity' || id === 'evion' || id === 'edge') return 0;
+        if (label === 'prism' || id === 'prism') return 1;
+        if (label === 'zephyr' || id === 'zephyr') return 2;
+        if (label === 'flux' || id === 'flux') return 3;
+        if (label === 'pulse' || id === 'pulse') return 4;
+        if (label === 'volt' || id === 'volt') return 5;
+        if (label === 'nimbus' || id === 'nimbus') return 6;
+        if (label === 'comet' || id === 'comet') return 7;
+        if (label === 'ember' || id === 'ember') return 8;
+        if (label === 'citadel' || id === 'citadel') return 9;
         return 999;
       }
 

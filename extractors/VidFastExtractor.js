@@ -613,7 +613,7 @@
 
       var candidate = {
         url: startUrl,
-        quality: 'Auto',
+        quality: (isPrimaryHls || qualities.length > 1) ? 'Auto' : (qualities[0] ? qualities[0].quality : extractQualityLabel(primary.quality || primary.label)),
         provider: 'VidFast-' + serverData.provider,
         headers: playbackHeaders,
         subtitles: subtitles,

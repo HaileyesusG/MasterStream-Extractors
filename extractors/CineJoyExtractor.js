@@ -883,17 +883,63 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
         }
       } else {
         finalQualities.push({ quality: 'Auto', url: primaryUrl });
-        for (var qi = 0; qi < parsedVariants.length; qi++) {
-          finalQualities.push({
-            quality: parsedVariants[qi].quality,
-            url:
-              BACKEND_URL +
-              '/api/cinejoy/playlist?master=' +
-              encodeURIComponent(primaryUrl) +
-              '&res=' +
-              encodeURIComponent(parsedVariants[qi].quality) +
-              '&ext=.m3u8',
-          });
+
+        // Synthesize single-variant master playlists locally (preserving #EXT-X-MEDIA audio/subtitles
+        // with absolute URIs) instead of ?master=...&res=..., which fails with 502 when CDNs block Render's IP.
+        var mediaLines = [];
+        var hasAudioMedia = false;
+        if (primaryManifestText) {
+          var mLines = primaryManifestText.split('\n');
+          for (var mi = 0; mi < mLines.length; mi++) {
+            var ml = mLines[mi].trim();
+            if (ml.indexOf('#EXT-X-MEDIA:') === 0) {
+              if (ml.indexOf('TYPE=AUDIO') > -1) hasAudioMedia = true;
+              ml = ml.replace(/URI="([^"]+)"/i, function (_, relUri) {
+                try {
+                  return 'URI="' + new URL(relUri, primaryUrl).href + '"';
+                } catch (e) {
+                  return 'URI="' + relUri + '"';
+                }
+              });
+              mediaLines.push(ml);
+            }
+          }
+        }
+
+        if (hasAudioMedia && parsedVariants.length > 0) {
+          var storedVariants = await Promise.all(parsedVariants.map(async function (pv) {
+            try {
+              var singlePl = ['#EXTM3U', '#EXT-X-VERSION:3']
+                .concat(mediaLines)
+                .concat([pv.line, pv.url])
+                .join('\n');
+              var sRes = await fetch(BACKEND_URL + '/api/cinejoy/playlist/store', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ playlist: singlePl }),
+              });
+              if (sRes && sRes.ok) {
+                var sData = await sRes.json();
+                if (sData && sData.id) {
+                  return {
+                    quality: pv.quality,
+                    url: BACKEND_URL + '/api/cinejoy/playlist?id=' + encodeURIComponent(sData.id) + '&ext=.m3u8',
+                  };
+                }
+              }
+            } catch (e) {}
+            return null;
+          }));
+          for (var svi = 0; svi < storedVariants.length; svi++) {
+            if (storedVariants[svi]) finalQualities.push(storedVariants[svi]);
+          }
+        } else {
+          for (var qi = 0; qi < parsedVariants.length; qi++) {
+            finalQualities.push({
+              quality: parsedVariants[qi].quality,
+              url: parsedVariants[qi].url,
+            });
+          }
         }
       }
 

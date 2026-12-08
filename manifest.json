@@ -1,5 +1,5 @@
 {
-    "version":  436,
+    "version":  437,
     "providerPriority":  [
                              "CineJoy",
                              "VixSrc",
@@ -17,7 +17,7 @@
     "providers":  {
                       "CineJoy":  {
                                       "file":  "extractors/CineJoyExtractor.js",
-                                      "hash":  "C1D57F6A0AA00C3E8E9FFC024098F344",
+                                      "hash":  "6AAF4AAAB10F7D135F69CB8F085F41C1",
                                       "webBaseUrl":  "https://vidly.pro/",
                                       "nativeMode":  false,
                                       "mediaTypes":  [

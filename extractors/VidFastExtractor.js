@@ -474,8 +474,10 @@
     if (!src || !src.url || src.isEmbed || src.type === 'embed') return -1000;
     var label = String(src.quality || src.label || '').toLowerCase();
     var score = 0;
-    if (/english|original audio/.test(label)) score += 100;
-    else if (/hindi|tamil|telugu|malayalam|kannada|vietsub/.test(label)) score -= 50;
+    // Language priority: 1) English -> 2) Original Audio -> 3) Other dubs/subs
+    if (/\benglish\b|\beng\b/.test(label)) score += 200;
+    else if (/original audio|\boriginal\b/.test(label)) score += 100;
+    else if (/hindi|tamil|telugu|malayalam|kannada|vietsub|russian|french|spanish|arabic|ptbr|esla/.test(label)) score -= 50;
     if (/2160|4k/.test(label)) score += 40;
     else if (/1080/.test(label)) score += 30;
     else if (/720/.test(label)) score += 20;

@@ -1,5 +1,5 @@
 {
-    "version":  439,
+    "version":  440,
     "providerPriority":  [
                              "LordFlix",
                              "VixSrc",
@@ -83,7 +83,7 @@
                                    },
                       "LordFlix":  {
                                        "file":  "extractors/LordFlixExtractor.js",
-                                       "hash":  "85A360941D156EB7E472D5D8292F7708",
+                                       "hash":  "4BF7D57545D61B7F43F3FA1172FEF68E",
                                        "mediaTypes":  [
                                                           "movie",
                                                           "tv"

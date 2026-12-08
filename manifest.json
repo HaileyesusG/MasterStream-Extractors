@@ -1,9 +1,9 @@
 {
     "version":  431,
     "providerPriority":  [
-                             "VixSrc",
-                             "CineJoy",
                              "VidFast",
+                             "CineJoy",
+                             "VixSrc",
                              "Videasy",
                              "LordFlix",
                              "Vidlink",

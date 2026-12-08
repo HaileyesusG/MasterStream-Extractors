@@ -1,8 +1,8 @@
 {
-  "version": 194,
+  "version": 195,
   "providerPriority": [
-    "VixSrc",
     "CineJoy",
+    "VixSrc",
     "VidFast",
     "Videasy",
     "VidSrcCC",

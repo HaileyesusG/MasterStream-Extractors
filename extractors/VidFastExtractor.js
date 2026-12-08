@@ -607,7 +607,7 @@
 
       var candidate = {
         url: primary.url,
-        quality: isPrimaryHls ? 'Auto' : extractQualityLabel(primary.quality || primary.label),
+        quality: 'Auto',
         provider: 'VidFast-' + serverData.provider,
         headers: playbackHeaders,
         subtitles: subtitles,

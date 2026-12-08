@@ -1,5 +1,5 @@
 {
-    "version":  427,
+    "version":  428,
     "providerPriority":  [
                              "VidFast",
                              "CineJoy",
@@ -47,7 +47,7 @@
                                   },
                       "VidFast":  {
                                       "file":  "extractors/VidFastExtractor.js",
-                                      "hash":  "EB87399823B86AFBFB09E0F93A40214D",
+                                      "hash":  "8589297A697D1D2198B2D9FC889AED71",
                                       "nativeMode":  false,
                                       "mediaTypes":  [
                                                          "movie",

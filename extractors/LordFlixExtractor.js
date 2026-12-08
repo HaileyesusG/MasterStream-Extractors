@@ -538,6 +538,12 @@
       'Origin': effectiveOrigin,
     };
 
+    var PLI_FALLBACK_ORIGINS = [
+      'https://currypastegrind.space',
+      'https://bestbudgetfriendlydatenightideas.space',
+      'https://karstcavenotes.space',
+    ];
+
     var finalUrl = null;
     for (var suIdx = 0; suIdx < streamUrls.length; suIdx++) {
       var candidateStreamUrl = streamUrls[suIdx];
@@ -552,6 +558,23 @@
 
       // Deeply validate stream playability down to media segments before declaring success
       var isPlayable = await isStreamPlayable(candidateFinalUrl, streamHeaders);
+      if (!isPlayable) {
+        // Newer CDN hosts (e.g. sunstonecollective.space) return 404 on /pli/;
+        // swap to an older /pli/-capable CDN host reusing the minted token.
+        var origOrigin = '';
+        try { origOrigin = new URL(candidateStreamUrl).origin; } catch (e) {}
+        for (var fbIdx = 0; fbIdx < PLI_FALLBACK_ORIGINS.length; fbIdx++) {
+          var fbOrigin = PLI_FALLBACK_ORIGINS[fbIdx];
+          if (fbOrigin === origOrigin) continue;
+          var fbUrl = candidateFinalUrl.replace(origOrigin, fbOrigin);
+          if (await isStreamPlayable(fbUrl, streamHeaders)) {
+            console.log(TAG + ' 🔄 Switched /pli/ host ' + origOrigin + ' -> ' + fbOrigin);
+            candidateFinalUrl = fbUrl;
+            isPlayable = true;
+            break;
+          }
+        }
+      }
       if (!isPlayable) {
         console.warn(TAG + ' ❌ Stream [' + (suIdx + 1) + '/' + streamUrls.length + '] health check failed — trying next');
         continue;

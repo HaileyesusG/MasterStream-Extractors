@@ -1,12 +1,12 @@
 {
-  "version": 193,
+  "version": 194,
   "providerPriority": [
     "VixSrc",
     "CineJoy",
-    "Videasy",
-    "LordFlix",
-    "VidSrcCC",
     "VidFast",
+    "Videasy",
+    "VidSrcCC",
+    "LordFlix",
     "Vidlink",
     "VidSrcMe",
     "VaPlayer"

@@ -470,8 +470,13 @@
   }
 
   // ─── Language & Quality Scoring Helpers ─────────────────────────────────────
+  function isNonDirectHosterUrl(url) {
+    if (!url || typeof url !== 'string') return true;
+    return /pixeldrain\.(dev|com)\/u\/|hubcloud\.mov|hubdrive\.blog|gdflix\.|filepress\.|gdtot\.|krakenfiles\./i.test(url);
+  }
+
   function scoreSource(src) {
-    if (!src || !src.url || src.isEmbed || src.type === 'embed') return -1000;
+    if (!src || !src.url || src.isEmbed || src.type === 'embed' || isNonDirectHosterUrl(src.url)) return -1000;
     var label = String(src.quality || src.label || '').toLowerCase();
     var score = 0;
     // Language priority: 1) English -> 2) Original Audio -> 3) Other dubs/subs
@@ -483,6 +488,7 @@
     else if (/720/.test(label)) score += 20;
     else if (/480/.test(label)) score += 10;
     if (src.type === 'hls' || src.type === 'm3u8' || src.url.indexOf('.m3u8') > -1) score += 5;
+    if (/r2\.cloudflarestorage\.com|hakunaymatata\.com|googleusercontent\.com/i.test(src.url)) score += 5;
     return score;
   }
 
@@ -531,7 +537,7 @@
       if (!dec || !Array.isArray(dec.sources) || dec.sources.length === 0) return null;
 
       var validSources = dec.sources.filter(function (s) {
-        return s && s.url && !s.isEmbed && s.type !== 'embed';
+        return s && s.url && !s.isEmbed && s.type !== 'embed' && !isNonDirectHosterUrl(s.url);
       });
       if (validSources.length === 0) return null;
 
@@ -569,10 +575,16 @@
         'Origin': DOMAIN,
       }, primary.headers || {});
 
+      var primaryQLabel = extractQualityLabel(primary.quality || primary.label);
       var qualities = [];
       var seenQ = {};
+      if (!isPrimaryHls) {
+        seenQ[primaryQLabel] = true;
+        qualities.push({ quality: primaryQLabel, url: primary.url });
+      }
       for (var qIdx = 0; qIdx < sources.length; qIdx++) {
         var qs = sources[qIdx];
+        if (isNonDirectHosterUrl(qs.url)) continue;
         if (primaryLang && extractLanguageGroup(qs.quality || qs.label) !== primaryLang) {
           continue;
         }

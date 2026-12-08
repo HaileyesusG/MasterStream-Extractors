@@ -280,12 +280,15 @@
         'Origin': DOMAIN
       };
 
+      var qualities = await buildVixSrcQualities(masterPlaylistUrl, playbackHeaders);
+
       var vixSrcResult = {
         url: masterPlaylistUrl,
         quality: 'Auto',
         provider: 'VixSrc',
         headers: playbackHeaders,
-        subtitles: subtitles
+        subtitles: subtitles,
+        qualities: qualities
       };
 
       var vsFinal = await attachAmharicAudioTrack(vixSrcResult, tmdbId, isTv, s, e, title);
@@ -298,6 +301,107 @@
     } catch (err) {
       console.error(TAG + ' 💥 Extraction error: ' + (err.message || err));
       return null;
+    }
+  }
+
+  var PLAYLIST_STORE_URL = 'https://backendmasterstream.onrender.com/api/cinejoy/playlist/store';
+  var PLAYLIST_BASE_URL = 'https://backendmasterstream.onrender.com/api/cinejoy/playlist';
+
+  async function storePlaylist(playlistText) {
+    try {
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 4000) : null;
+      var res = await fetch(PLAYLIST_STORE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playlist: playlistText }),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (timer) clearTimeout(timer);
+      if (res && res.ok) {
+        var data = await res.json();
+        if (data && data.id) {
+          return PLAYLIST_BASE_URL + '?id=' + encodeURIComponent(data.id) + '&ext=.m3u8';
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /**
+   * VixSrc master playlists separate audio (#EXT-X-MEDIA:TYPE=AUDIO) from video-only
+   * renditions (?type=video&rendition=720p). Selecting a raw video rendition directly
+   * drops audio and lacks a .m3u8 extension for ExoPlayer.
+   * For each resolution, synthesize a single-variant master .m3u8 preserving audio/subs
+   * so selecting 720p/480p plays with full audio.
+   */
+  async function buildVixSrcQualities(masterUrl, headers) {
+    var qualities = [{ quality: 'Auto', url: masterUrl }];
+    try {
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 5000) : null;
+      var res = await fetch(masterUrl, { headers: headers, signal: ctrl ? ctrl.signal : undefined });
+      if (timer) clearTimeout(timer);
+      if (!res || !res.ok) return qualities;
+      var text = await res.text();
+      if (text.indexOf('#EXTM3U') === -1) return qualities;
+
+      var lines = text.split('\n');
+      var mediaLines = [];
+      var variants = [];
+      var hasAudioGroup = false;
+
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (!line) continue;
+        if (line.indexOf('#EXT-X-MEDIA:') === 0) {
+          mediaLines.push(line);
+          if (line.indexOf('TYPE=AUDIO') > -1) hasAudioGroup = true;
+        } else if (line.indexOf('#EXT-X-STREAM-INF:') === 0) {
+          var nextLine = (lines[i + 1] || '').trim();
+          if (!nextLine || nextLine.indexOf('#') === 0) continue;
+          var resMatch = line.match(/RESOLUTION=(\d+x\d+)/i);
+          var qLabel = null;
+          if (resMatch) {
+            var parts = resMatch[1].split('x');
+            var h = parseInt(parts[1] || parts[0], 10);
+            if (h > 0) qLabel = h + 'p';
+          }
+          if (!qLabel) {
+            var rMatch = nextLine.match(/rendition=(\d+p)/i);
+            if (rMatch) qLabel = rMatch[1].toLowerCase();
+          }
+          if (qLabel) {
+            var absVariantUrl = nextLine.indexOf('http') === 0 ? nextLine : new URL(nextLine, masterUrl).href;
+            variants.push({ quality: qLabel, infLine: line, url: absVariantUrl });
+          }
+        }
+      }
+
+      if (variants.length === 0) return qualities;
+
+      if (!hasAudioGroup) {
+        variants.sort(function (a, b) { return (parseInt(b.quality, 10) || 0) - (parseInt(a.quality, 10) || 0); });
+        for (var v = 0; v < variants.length; v++) {
+          qualities.push({ quality: variants[v].quality, url: variants[v].url });
+        }
+        return qualities;
+      }
+
+      var storedList = await Promise.all(variants.map(async function (vItem) {
+        var singleMaster = ['#EXTM3U']
+          .concat(mediaLines)
+          .concat([vItem.infLine, vItem.url])
+          .join('\n');
+        var storedUrl = await storePlaylist(singleMaster);
+        return storedUrl ? { quality: vItem.quality, url: storedUrl } : null;
+      }));
+
+      var validStored = storedList.filter(Boolean);
+      validStored.sort(function (a, b) { return (parseInt(b.quality, 10) || 0) - (parseInt(a.quality, 10) || 0); });
+      return qualities.concat(validStored);
+    } catch (e) {
+      return qualities;
     }
   }
 

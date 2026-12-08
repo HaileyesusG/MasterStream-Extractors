@@ -600,13 +600,19 @@
         return nb - na;
       });
       // For HLS master streams (quality === 'Auto'), keep 'Auto' in qualities;
-      // for direct MP4 streams (quality !== 'Auto'), WebViewPlayer adds 'Auto' itself.
+      // for direct MP4 streams, start on the second-lowest quality (e.g. 480p in [1080p, 480p, 360p]).
+      var startUrl = primary.url;
       if (isPrimaryHls && !seenQ['Auto']) {
         qualities.unshift({ quality: 'Auto', url: primary.url });
+      } else if (!isPrimaryHls && qualities.length >= 2) {
+        var secondLowestIdx = qualities.length - 2;
+        var secondLowest = qualities.splice(secondLowestIdx, 1)[0];
+        qualities.unshift(secondLowest);
+        startUrl = secondLowest.url;
       }
 
       var candidate = {
-        url: primary.url,
+        url: startUrl,
         quality: 'Auto',
         provider: 'VidFast-' + serverData.provider,
         headers: playbackHeaders,

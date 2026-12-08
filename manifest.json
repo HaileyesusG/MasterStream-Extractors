@@ -1,10 +1,10 @@
 {
-    "version":  435,
+    "version":  433,
     "providerPriority":  [
+                             "VixSrc",
                              "CineJoy",
                              "VidFast",
                              "Videasy",
-                             "VixSrc",
                              "LordFlix",
                              "Vidlink",
                              "OzTv",
@@ -65,7 +65,7 @@
                                   },
                       "VixSrc":  {
                                      "file":  "extractors/VixSrcExtractor.js",
-                                     "hash":  "4E6997F73FB9B7AE39CB1E9B2F16CE83",
+                                     "hash":  "18FC66F6A7F2B07078FB05D50B186C14",
                                      "nativeMode":  false,
                                      "mediaTypes":  [
                                                         "movie",

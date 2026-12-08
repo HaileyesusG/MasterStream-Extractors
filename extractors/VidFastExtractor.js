@@ -18,7 +18,7 @@
 
   // Server priority batches — edit here to change priority
   var PRIMARY_SERVERS   = ['mahalala', 'castle', 'icemango', 'nitro', 'streamflix', 'awsind'];
-  var SECONDARY_SERVERS = ['k4khdhub', 'k4khdhub-direct', 'moviesdrive', 'watchout', 'vixolity', 'purstream', 'movone'];
+  var SECONDARY_SERVERS = ['watchout', 'vixolity', 'purstream', 'bdxs', 'stvv', 'ophim'];
 
   // ─── Pure-JS Crypto (MD5 + AES-256-CBC + OpenSSL EVP_BytesToKey) ──────────
   function utf8ToBytes(str) {
@@ -670,7 +670,7 @@
           if (srvDec && Array.isArray(srvDec.servers)) {
             for (var si = 0; si < srvDec.servers.length; si++) {
               var s = srvDec.servers[si];
-              if (s && !s.isDisable && !s.disabled) {
+              if (s && !s.isDisable && !s.disabled && s.web_support !== false) {
                 activeSet[s.scraper || s.id] = true;
               }
             }

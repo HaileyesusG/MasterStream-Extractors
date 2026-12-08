@@ -637,23 +637,23 @@
       var type = isTv ? 'tv' : 'movie';
       console.log(TAG + ' 🔍 Extracting for ' + type + ' tmdbId=' + tmdbId + (isTv ? ' (S' + (season || 1) + 'E' + (episode || 1) + ')' : ''));
 
-      // Run nxsha.space (Priority 1), Vidlink (Priority 2), and Native VidVault (Priority 3) in parallel.
-      var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
+      // Run Vidlink (Priority 1), nxsha.space (Priority 2), and Native VidVault (Priority 3) in parallel.
       var vidlinkPromise = extractVidlink(type, tmdbId, season, episode);
+      var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
       var nativePromise = extractNativeVidVault(type, tmdbId, season, episode, title, year);
 
-      var nxshaResult = await nxshaPromise;
-      if (nxshaResult) return nxshaResult;
-
-      console.log(TAG + ' 🔄 nxsha unavailable, trying Vidlink fallback...');
       var vidlinkResult = await vidlinkPromise;
       if (vidlinkResult) return vidlinkResult;
 
-      console.log(TAG + ' 🔄 Vidlink skipped/unavailable, using VidVault native fallback...');
+      console.log(TAG + ' 🔄 Vidlink skipped/unavailable, trying nxsha.space fallback...');
+      var nxshaResult = await nxshaPromise;
+      if (nxshaResult) return nxshaResult;
+
+      console.log(TAG + ' 🔄 nxsha.space unavailable, using VidVault native fallback...');
       var nativeResult = await nativePromise;
       if (nativeResult) return nativeResult;
 
-      console.warn(TAG + ' ❌ All download engines (nxsha, Vidlink, VidVault) failed for tmdbId=' + tmdbId);
+      console.warn(TAG + ' ❌ All download engines (Vidlink, nxsha, VidVault) failed for tmdbId=' + tmdbId);
       return null;
     } catch (e) {
       console.error(TAG + ' 💥 Unexpected extraction error: ' + (e.message || e));

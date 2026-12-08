@@ -253,9 +253,13 @@
       var expires = expiresMatch[1];
       var streamBase = urlMatch[1];
 
-      // Construct Master HLS playlist URL with explicit .m3u8 extension
+      // Construct Master HLS playlist URL with explicit .m3u8 extension on the path
+      // (preserving any existing query params like ?b=1 so we don't produce ?b=1.m3u8?token=...)
       // This ensures ExoPlayer uses HlsMediaSource instead of ProgressiveMediaSource
-      var masterPlaylistUrl = streamBase + '.m3u8?token=' + token + '&expires=' + expires + '&lang=en';
+      var baseParts = streamBase.split('?');
+      var basePath = baseParts[0].replace(/\.m3u8$/i, '') + '.m3u8';
+      var existingQuery = baseParts[1] ? (baseParts[1] + '&') : '';
+      var masterPlaylistUrl = basePath + '?' + existingQuery + 'token=' + token + '&expires=' + expires + '&lang=en';
       console.log(TAG + ' ✅ Extracted master HLS stream URL in <400ms: ' + masterPlaylistUrl);
 
       var subtitles = [];

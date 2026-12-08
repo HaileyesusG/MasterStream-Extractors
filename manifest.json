@@ -1,5 +1,5 @@
 {
-    "version":  432,
+    "version":  433,
     "providerPriority":  [
                              "VixSrc",
                              "CineJoy",
@@ -65,7 +65,7 @@
                                   },
                       "VixSrc":  {
                                      "file":  "extractors/VixSrcExtractor.js",
-                                     "hash":  "0D4F26BBB1F3DC3DF7649984D23AEF15",
+                                     "hash":  "18FC66F6A7F2B07078FB05D50B186C14",
                                      "nativeMode":  false,
                                      "mediaTypes":  [
                                                         "movie",

@@ -484,6 +484,15 @@
     return score;
   }
 
+  function extractLanguageGroup(raw) {
+    var s = String(raw || '').trim();
+    var colonIdx = s.indexOf(':');
+    if (colonIdx > 0) return s.slice(0, colonIdx).trim().toLowerCase();
+    var bracketMatch = s.match(/^\[([^\]]+)\]/);
+    if (bracketMatch) return bracketMatch[1].trim().toLowerCase();
+    return '';
+  }
+
   function extractQualityLabel(raw) {
     var s = String(raw || '');
     var m = s.match(/\b(2160p|4K|1080p|720p|480p|360p)\b/i);
@@ -549,6 +558,9 @@
 
     for (var i = 0; i < Math.min(sources.length, 4); i++) {
       var primary = sources[i];
+      var isPrimaryHls = primary.type === 'hls' || primary.type === 'm3u8' || primary.url.indexOf('.m3u8') > -1;
+      var primaryLang = extractLanguageGroup(primary.quality || primary.label);
+
       var playbackHeaders = Object.assign({
         'User-Agent': USER_AGENT,
         'Referer': DOMAIN + '/',
@@ -559,19 +571,29 @@
       var seenQ = {};
       for (var qIdx = 0; qIdx < sources.length; qIdx++) {
         var qs = sources[qIdx];
+        if (primaryLang && extractLanguageGroup(qs.quality || qs.label) !== primaryLang) {
+          continue;
+        }
         var qLabel = extractQualityLabel(qs.quality || qs.label);
         if (!seenQ[qLabel]) {
           seenQ[qLabel] = true;
           qualities.push({ quality: qLabel, url: qs.url });
         }
       }
-      if (!seenQ['Auto']) {
+      qualities.sort(function (a, b) {
+        var na = a.quality === '4K' ? 2160 : (parseInt(a.quality, 10) || 0);
+        var nb = b.quality === '4K' ? 2160 : (parseInt(b.quality, 10) || 0);
+        return nb - na;
+      });
+      // For HLS master streams (quality === 'Auto'), keep 'Auto' in qualities;
+      // for direct MP4 streams (quality !== 'Auto'), WebViewPlayer adds 'Auto' itself.
+      if (isPrimaryHls && !seenQ['Auto']) {
         qualities.unshift({ quality: 'Auto', url: primary.url });
       }
 
       var candidate = {
         url: primary.url,
-        quality: primary.type === 'hls' || primary.type === 'm3u8' ? 'Auto' : extractQualityLabel(primary.quality || primary.label),
+        quality: isPrimaryHls ? 'Auto' : extractQualityLabel(primary.quality || primary.label),
         provider: 'VidFast-' + serverData.provider,
         headers: playbackHeaders,
         subtitles: subtitles,

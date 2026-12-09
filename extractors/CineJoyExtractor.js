@@ -377,21 +377,22 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
       // Preferred server query order — edit here to change priority (GitHub hot-update)
       // Server IDs: prism=Prism(MULTI), singularity=Edge(HD), flux=Flux(HD),
       //             pulse=Pulse(HD), volt=Volt(HD), nimbus=Nimbus(HD), citadel=Citadel(MULTI)
-      // Server priority rank: Edge (0), Prism (1), Zephyr (2), Comet (3), Flux (4), Pulse (5), Volt (6), Nimbus (7), Ember (8), Citadel (9)
+      // Server priority rank: Orbit (0), Edge (1), Prism (2), Zephyr (3), Comet (4), Flux (5), Pulse (6), Volt (7), Nimbus (8), Ember (9), Citadel (10)
       function getServerRank(s) {
         if (!s) return 999;
         var label = ((s && s.label) || '').toLowerCase();
         var id = ((s && s.id) || String(s)).toLowerCase();
-        if (label === 'edge' || id === 'singularity' || id === 'evion' || id === 'edge') return 0;
-        if (label === 'prism' || id === 'prism') return 1;
-        if (label === 'zephyr' || id === 'zephyr') return 2;
-        if (label === 'comet' || id === 'comet') return 3;
-        if (label === 'flux' || id === 'flux') return 4;
-        if (label === 'pulse' || id === 'pulse') return 5;
-        if (label === 'volt' || id === 'volt') return 6;
-        if (label === 'nimbus' || id === 'nimbus') return 7;
-        if (label === 'ember' || id === 'ember') return 8;
-        if (label === 'citadel' || id === 'citadel') return 9;
+        if (label === 'orbit' || id === 'orbit') return 0;
+        if (label === 'edge' || id === 'singularity' || id === 'evion' || id === 'edge') return 1;
+        if (label === 'prism' || id === 'prism') return 2;
+        if (label === 'zephyr' || id === 'zephyr') return 3;
+        if (label === 'comet' || id === 'comet') return 4;
+        if (label === 'flux' || id === 'flux') return 5;
+        if (label === 'pulse' || id === 'pulse') return 6;
+        if (label === 'volt' || id === 'volt') return 7;
+        if (label === 'nimbus' || id === 'nimbus') return 8;
+        if (label === 'ember' || id === 'ember') return 9;
+        if (label === 'citadel' || id === 'citadel') return 10;
         return 999;
       }
 

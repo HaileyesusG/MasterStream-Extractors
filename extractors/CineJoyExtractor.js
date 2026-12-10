@@ -972,11 +972,58 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
       }
       primaryTrack.url = primaryUrl;
 
-      // Fetch full subtitle catalog from /api/subtitles
+      // 1. Parse subtitles embedded in the primary M3U8 master playlist (#EXT-X-MEDIA:TYPE=SUBTITLES)
+      // These are muxed/synced specifically to the chosen server's video stream.
       var subtitles = [];
       var seenSubUrls = {};
 
-      // 1. Add subtitles embedded in streams
+      if (primaryManifestText) {
+        var subMediaLines = primaryManifestText.split('\n');
+        var m3u8SubSpecs = [];
+        for (var smi = 0; smi < subMediaLines.length; smi++) {
+          var sml = subMediaLines[smi].trim();
+          if (sml.indexOf('#EXT-X-MEDIA:') === 0 && sml.indexOf('TYPE=SUBTITLES') > -1) {
+            var sUriM = sml.match(/URI="([^"]+)"/i);
+            if (!sUriM) continue;
+            var sNameM = sml.match(/NAME="([^"]+)"/i);
+            var sLangM = sml.match(/LANGUAGE="([^"]+)"/i);
+            var absSubUri = sUriM[1];
+            try { absSubUri = new URL(sUriM[1], primaryUrl).href; } catch (e) {}
+            m3u8SubSpecs.push({
+              url: absSubUri,
+              label: (sNameM && sNameM[1]) || (sLangM && sLangM[1]) || 'English',
+              lang: (sLangM && sLangM[1]) || (sNameM && sNameM[1]) || 'en',
+            });
+          }
+        }
+        if (m3u8SubSpecs.length > 0) {
+          var resolvedM3u8Subs = await Promise.all(m3u8SubSpecs.map(async function (spec) {
+            var finalSubUrl = spec.url;
+            if (/\.m3u8(\?|$)/i.test(spec.url)) {
+              try {
+                var sr = await fetch(spec.url, { headers: { 'User-Agent': USER_AGENT, Referer: pageUrl, Origin: DOMAIN } });
+                if (sr && sr.ok) {
+                  var st = await sr.text();
+                  var vttLine = st.split('\n').map(function (l) { return l.trim(); }).find(function (l) { return l && l.indexOf('#') !== 0; });
+                  if (vttLine) {
+                    finalSubUrl = new URL(vttLine, spec.url).href;
+                  }
+                }
+              } catch (e) {}
+            }
+            return { url: finalSubUrl, lang: spec.lang, label: spec.label };
+          }));
+          for (var rsi = 0; rsi < resolvedM3u8Subs.length; rsi++) {
+            var rSub = resolvedM3u8Subs[rsi];
+            if (rSub && rSub.url && !seenSubUrls[rSub.url]) {
+              seenSubUrls[rSub.url] = true;
+              subtitles.push(rSub);
+            }
+          }
+        }
+      }
+
+      // 2. Add subtitles embedded in stream JSON
       for (var sc = 0; sc < streams.length; sc++) {
         var strItem = streams[sc];
         if (strItem && Array.isArray(strItem.subtitles)) {
@@ -994,41 +1041,43 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
         }
       }
 
-      // 2. Fetch all external subtitles via /api/subtitles
-      try {
-        var subParams = 'kind=' + (isTvShow ? 'tv' : 'movie') +
-          '&tmdb=' + encodeURIComponent(id);
-        if (isTvShow) {
-          subParams += '&s=' + encodeURIComponent(season || 1) +
-            '&e=' + encodeURIComponent(episode || 1);
-        }
+      // 3. Only fall back to /api/subtitles (cache.vdrk.site) when no synced embedded subtitles exist
+      if (subtitles.length === 0) {
+        try {
+          var subParams = 'kind=' + (isTvShow ? 'tv' : 'movie') +
+            '&tmdb=' + encodeURIComponent(id);
+          if (isTvShow) {
+            subParams += '&s=' + encodeURIComponent(season || 1) +
+              '&e=' + encodeURIComponent(episode || 1);
+          }
 
-        var subRes = await fetch(DOMAIN + '/api/subtitles?' + subParams, {
-          headers: {
-            'User-Agent': USER_AGENT,
-            Referer: pageUrl,
-            Origin: DOMAIN,
-          },
-        });
+          var subRes = await fetch(DOMAIN + '/api/subtitles?' + subParams, {
+            headers: {
+              'User-Agent': USER_AGENT,
+              Referer: pageUrl,
+              Origin: DOMAIN,
+            },
+          });
 
-        if (subRes.ok) {
-          var subData = await subRes.json();
-          if (subData && Array.isArray(subData.subtitles)) {
-            for (var sj = 0; sj < subData.subtitles.length; sj++) {
-              var sSub = subData.subtitles[sj];
-              if (sSub && sSub.url && !seenSubUrls[sSub.url]) {
-                seenSubUrls[sSub.url] = true;
-                subtitles.push({
-                  url: sSub.url,
-                  lang: sSub.lang || sSub.label || 'Unknown',
-                  label: sSub.label || sSub.lang || 'Unknown',
-                });
+          if (subRes.ok) {
+            var subData = await subRes.json();
+            if (subData && Array.isArray(subData.subtitles)) {
+              for (var sj = 0; sj < subData.subtitles.length; sj++) {
+                var sSub = subData.subtitles[sj];
+                if (sSub && sSub.url && !seenSubUrls[sSub.url]) {
+                  seenSubUrls[sSub.url] = true;
+                  subtitles.push({
+                    url: sSub.url,
+                    lang: sSub.lang || sSub.label || 'Unknown',
+                    label: sSub.label || sSub.lang || 'Unknown',
+                  });
+                }
               }
             }
           }
+        } catch (subErr) {
+          // Subtitles are non-fatal
         }
-      } catch (subErr) {
-        // Subtitles are non-fatal
       }
 
       console.log(

@@ -239,9 +239,10 @@
 
       var embedHtml = await embedResp.text();
 
-      // Extract window.masterPlaylist parameters
+      // Extract window.masterPlaylist parameters and window.streams (Server1 ?cf=1, Server2 ?cf=0)
       var tokenMatch = embedHtml.match(/'token':\s*'([^']+)'/);
       var expiresMatch = embedHtml.match(/'expires':\s*'([^']+)'/);
+      var asnMatch = embedHtml.match(/'asn':\s*'([^']*)'/);
       var urlMatch = embedHtml.match(/url:\s*'([^']+)'/);
 
       if (!tokenMatch || !expiresMatch || !urlMatch) {
@@ -251,16 +252,27 @@
 
       var token = tokenMatch[1];
       var expires = expiresMatch[1];
+      var asn = asnMatch ? asnMatch[1] : '';
       var streamBase = urlMatch[1];
 
-      // Construct Master HLS playlist URL with explicit .m3u8 extension on the path
-      // (preserving any existing query params like ?b=1 so we don't produce ?b=1.m3u8?token=...)
-      // This ensures ExoPlayer uses HlsMediaSource instead of ProgressiveMediaSource
-      var baseParts = streamBase.split('?');
-      var basePath = baseParts[0].replace(/\.m3u8$/i, '') + '.m3u8';
-      var existingQuery = baseParts[1] ? (baseParts[1] + '&') : '';
-      var masterPlaylistUrl = basePath + '?' + existingQuery + 'token=' + token + '&expires=' + expires + '&lang=en';
-      console.log(TAG + ' ✅ Extracted master HLS stream URL in <400ms: ' + masterPlaylistUrl);
+      var candidateBases = [];
+      var streamsMatch = embedHtml.match(/window\.streams\s*=\s*(\[[\s\S]*?\]);/);
+      if (streamsMatch) {
+        try {
+          var parsedStreams = JSON.parse(streamsMatch[1]);
+          if (Array.isArray(parsedStreams) && parsedStreams.length > 0) {
+            parsedStreams.sort(function (a, b) { return (b.active ? 1 : 0) - (a.active ? 1 : 0); });
+            for (var si = 0; si < parsedStreams.length; si++) {
+              if (parsedStreams[si] && parsedStreams[si].url) {
+                candidateBases.push({ name: parsedStreams[si].name || ('Server' + (si + 1)), url: parsedStreams[si].url });
+              }
+            }
+          }
+        } catch (e) {}
+      }
+      if (candidateBases.length === 0) {
+        candidateBases.push({ name: 'Default', url: streamBase });
+      }
 
       var subtitles = [];
       // Parse subtitles if embedded in page
@@ -280,23 +292,35 @@
         'Origin': DOMAIN
       };
 
-      var qualities = await buildVixSrcQualities(masterPlaylistUrl, playbackHeaders);
+      for (var ci = 0; ci < candidateBases.length; ci++) {
+        var cand = candidateBases[ci];
+        // Construct Master HLS playlist URL with explicit .m3u8 extension on the path
+        // (preserving any existing query params like ?cf=1 or ?b=1)
+        var baseParts = cand.url.split('?');
+        var basePath = baseParts[0].replace(/\.m3u8$/i, '') + '.m3u8';
+        var existingQuery = baseParts[1] ? (baseParts[1] + '&') : '';
+        var masterPlaylistUrl = basePath + '?' + existingQuery + 'token=' + token + '&expires=' + expires + (asn ? '&asn=' + encodeURIComponent(asn) : '') + '&lang=en';
+        console.log(TAG + ' ✅ [' + cand.name + '] Extracted master HLS stream URL in <400ms: ' + masterPlaylistUrl);
 
-      var vixSrcResult = {
-        url: masterPlaylistUrl,
-        quality: 'Auto',
-        provider: 'VixSrc',
-        headers: playbackHeaders,
-        subtitles: subtitles,
-        qualities: qualities
-      };
+        var qualities = await buildVixSrcQualities(masterPlaylistUrl, playbackHeaders);
 
-      var vsFinal = await attachAmharicAudioTrack(vixSrcResult, tmdbId, isTv, s, e, title);
-      if (!vsFinal || !vsFinal.url) {
-        console.warn(TAG + ' ⚠️ VixSrc stream rejected by health check');
-        return null;
+        var vixSrcResult = {
+          url: masterPlaylistUrl,
+          quality: 'Auto',
+          provider: 'VixSrc',
+          headers: playbackHeaders,
+          subtitles: subtitles,
+          qualities: qualities
+        };
+
+        var vsFinal = await attachAmharicAudioTrack(vixSrcResult, tmdbId, isTv, s, e, title);
+        if (vsFinal && vsFinal.url) {
+          return vsFinal;
+        }
+        console.warn(TAG + ' ⚠️ [' + cand.name + '] rejected by health check — trying next server');
       }
-      return vsFinal;
+
+      return null;
 
     } catch (err) {
       console.error(TAG + ' 💥 Extraction error: ' + (err.message || err));

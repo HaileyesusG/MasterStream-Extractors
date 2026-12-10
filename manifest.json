@@ -1,5 +1,5 @@
 {
-    "version":  444,
+    "version":  445,
     "providerPriority":  [
                              "LordFlix",
                              "CineJoy",
@@ -65,7 +65,7 @@
                                   },
                       "VixSrc":  {
                                      "file":  "extractors/VixSrcExtractor.js",
-                                     "hash":  "4E6997F73FB9B7AE39CB1E9B2F16CE83",
+                                     "hash":  "E17B1CB9F783546E809B6D3B160652BA",
                                      "nativeMode":  false,
                                      "mediaTypes":  [
                                                         "movie",

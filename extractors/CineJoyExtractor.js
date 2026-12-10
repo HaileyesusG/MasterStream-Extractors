@@ -1011,7 +1011,12 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
                 }
               } catch (e) {}
             }
-            return { url: finalSubUrl, lang: spec.lang, label: spec.label };
+            return {
+              url: finalSubUrl,
+              lang: spec.lang,
+              label: spec.label,
+              headers: { Referer: DOMAIN + '/', Origin: DOMAIN },
+            };
           }));
           for (var rsi = 0; rsi < resolvedM3u8Subs.length; rsi++) {
             var rSub = resolvedM3u8Subs[rsi];

@@ -291,10 +291,23 @@
       for (var i = 0; i < results.length; i++) {
         var entry = results[i];
         if (!entry) continue;
-        var primary = entry.sources[0];
-        var primaryHeaders = Object.assign({}, dlHeaders, primary.headers || {});
-        var ok = await isStreamPlayable(primary.url, primaryHeaders, 4500);
-        if (!ok) continue;
+
+        var primary = null;
+        var primaryHeaders = {};
+        for (var candIdx = 0; candIdx < Math.min(entry.sources.length, 4); candIdx++) {
+          var cand = entry.sources[candIdx];
+          var needsNxshaRef = /workers\.dev|itsnitrox\.tech|streamflixserver\.site|111477\.xyz/i.test(cand.url);
+          var candHeaders = Object.assign(
+            needsNxshaRef ? { 'User-Agent': USER_AGENT, 'Referer': NXSHA_DOMAIN + '/', 'Origin': NXSHA_DOMAIN } : {},
+            cand.headers || {}
+          );
+          if (await isStreamPlayable(cand.url, candHeaders, 4500)) {
+            primary = cand;
+            primaryHeaders = candHeaders;
+            break;
+          }
+        }
+        if (!primary) continue;
 
         var primaryLang = extractNxshaLanguageGroup(primary.quality || primary.label);
         var primaryQ = extractNxshaQualityLabel(primary.quality || primary.label);

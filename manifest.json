@@ -1,11 +1,11 @@
 {
-    "version":  448,
+    "version":  450,
     "providerPriority":  [
+                             "LordFlix",
                              "CineJoy",
                              "VidFast",
                              "Videasy",
                              "VixSrc",
-                             "LordFlix",
                              "Vidlink",
                              "OzTv",
                              "VidSrc",
@@ -27,7 +27,7 @@
                                   },
                       "VidVault":  {
                                        "file":  "extractors/VidVaultExtractor.js",
-                                       "hash":  "D15351E82BF191B5B28993AD76FAC6E7",
+                                       "hash":  "79A6090426A1D738F6128D56C75F559E",
                                        "nativeMode":  false,
                                        "mediaTypes":  [
                                                           "movie",
@@ -47,7 +47,7 @@
                                   },
                       "VidFast":  {
                                       "file":  "extractors/VidFastExtractor.js",
-                                      "hash":  "70E0E7778C78ABF74D097F3C5AB06CD0",
+                                      "hash":  "09DD99F446E461249A274E840635AB8C",
                                       "nativeMode":  false,
                                       "mediaTypes":  [
                                                          "movie",

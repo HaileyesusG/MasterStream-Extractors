@@ -569,11 +569,11 @@
       var isPrimaryHls = primary.type === 'hls' || primary.type === 'm3u8' || primary.url.indexOf('.m3u8') > -1;
       var primaryLang = extractLanguageGroup(primary.quality || primary.label);
 
-      var playbackHeaders = Object.assign({
-        'User-Agent': USER_AGENT,
-        'Referer': DOMAIN + '/',
-        'Origin': DOMAIN,
-      }, primary.headers || {});
+      var needsNxshaRef = /workers\.dev|itsnitrox\.tech|streamflixserver\.site|111477\.xyz/i.test(primary.url);
+      var playbackHeaders = Object.assign(
+        needsNxshaRef ? { 'User-Agent': USER_AGENT, 'Referer': DOMAIN + '/', 'Origin': DOMAIN } : {},
+        primary.headers || {}
+      );
 
       var primaryQLabel = extractQualityLabel(primary.quality || primary.label);
       var qualities = [];

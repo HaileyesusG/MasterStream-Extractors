@@ -1,11 +1,11 @@
 {
-    "version":  447,
+    "version":  448,
     "providerPriority":  [
-                             "LordFlix",
                              "CineJoy",
                              "VidFast",
                              "Videasy",
                              "VixSrc",
+                             "LordFlix",
                              "Vidlink",
                              "OzTv",
                              "VidSrc",

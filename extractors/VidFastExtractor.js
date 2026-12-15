@@ -648,6 +648,19 @@
         return null;
       }
 
+      // Temporary override: defer Tyler Perry's Sistas (TMDB 94686) S1E12 & S1E13 to VixSrcExtractor (set false to revert)
+      var DEFER_94686_E12_E13_TO_VIXSRC = true;
+      if (
+        DEFER_94686_E12_E13_TO_VIXSRC &&
+        isTv &&
+        (String(tmdbId) === '94686' || String(imdbId) === 'tt10752770') &&
+        Number(season || 1) === 1 &&
+        (Number(episode) === 12 || Number(episode) === 13)
+      ) {
+        console.log(TAG + ' ⏭️ Deferring TMDB 94686 S1E' + episode + ' to VixSrcExtractor');
+        return null;
+      }
+
       console.log(TAG + ' 🚀 Querying nxsha.space for ' + (isTv ? 'tv/' + id + '/' + (season || 1) + '/' + (episode || 1) : 'movie/' + id));
 
       var params = { tmdbId: id, imdbId: imdbId, isTv: !!isTv, season: season || 1, episode: episode || 1 };

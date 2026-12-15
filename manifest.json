@@ -1,5 +1,5 @@
 {
-    "version":  450,
+    "version":  451,
     "providerPriority":  [
                              "LordFlix",
                              "CineJoy",
@@ -17,7 +17,7 @@
     "providers":  {
                       "CineJoy":  {
                                       "file":  "extractors/CineJoyExtractor.js",
-                                      "hash":  "2FB77313D0333453A0AB328A383695BF",
+                                      "hash":  "CECEC18F5876C2BDCF7F688F7F0EC447",
                                       "webBaseUrl":  "https://vidly.pro/",
                                       "nativeMode":  false,
                                       "mediaTypes":  [
@@ -36,7 +36,7 @@
                                    },
                       "Videasy":  {
                                       "file":  "extractors/VideasyExtractor.js",
-                                      "hash":  "84751D9F44A23C3A021D0F11E97285AE",
+                                      "hash":  "F3998CC329AB5C75B1B7FC5614E3D0AB",
                                       "referer":  "https://cinejoy.pk/",
                                       "origin":  "https://cinejoy.pk",
                                       "nativeMode":  false,
@@ -47,7 +47,7 @@
                                   },
                       "VidFast":  {
                                       "file":  "extractors/VidFastExtractor.js",
-                                      "hash":  "09DD99F446E461249A274E840635AB8C",
+                                      "hash":  "1648023D8B14891DD3CD7E7DE87BA251",
                                       "nativeMode":  false,
                                       "mediaTypes":  [
                                                          "movie",
@@ -83,7 +83,7 @@
                                    },
                       "LordFlix":  {
                                        "file":  "extractors/LordFlixExtractor.js",
-                                       "hash":  "4BF7D57545D61B7F43F3FA1172FEF68E",
+                                       "hash":  "44D6728223F1D30270F519B38A5694E3",
                                        "mediaTypes":  [
                                                           "movie",
                                                           "tv"

@@ -456,114 +456,56 @@
     }
   }
 
-  // ─── Engine 2 (FALLBACK PRIORITY 2): Native VidVault API ─────────────────────
+  // ─── Engine 3 (FALLBACK PRIORITY 3): Native VidVault /resolve/mkv/ API ───────
   async function extractNativeVidVault(type, tmdbId, season, episode, title, year) {
     try {
       var pageUrl = type === 'tv'
         ? VIDVAULT_BASE + '/tv/' + tmdbId + '/' + (season || 1) + '/' + (episode || 1)
         : VIDVAULT_BASE + '/movie/' + tmdbId;
+      var mkvApiUrl = type === 'tv'
+        ? VIDVAULT_BASE + '/resolve/mkv/tv/' + tmdbId + '/' + (season || 1) + '/' + (episode || 1)
+        : VIDVAULT_BASE + '/resolve/mkv/movie/' + tmdbId;
 
-      console.log(TAG + ' 🚀 [VidVault Native Fallback] Fetching page: ' + pageUrl);
-      var pageRes = await fetch(pageUrl, {
+      console.log(TAG + ' 🚀 [VidVault Native] Fetching MKV API: ' + mkvApiUrl);
+      var apiRes = await fetch(mkvApiUrl, {
         headers: {
           'User-Agent': USER_AGENT,
-          'Referer': VIDVAULT_BASE + '/',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+          'Referer': pageUrl,
+          'Accept': 'application/json, text/plain, */*'
         }
       });
 
-      if (!pageRes.ok) {
-        console.warn(TAG + ' ⚠️ [VidVault Native Fallback] Page fetch HTTP ' + pageRes.status);
+      if (!apiRes.ok) {
+        console.warn(TAG + ' ⚠️ [VidVault Native] MKV API HTTP ' + apiRes.status);
         return null;
       }
 
-      var html = await pageRes.text();
+      var data = await apiRes.json();
+      var files = data && Array.isArray(data.files) ? data.files : [];
+      if (files.length === 0) {
+        console.warn(TAG + ' ⚠️ [VidVault Native] No MKV files on ' + mkvApiUrl);
+        return null;
+      }
+
+      // Prefer English files if available
+      var engFiles = files.filter(function (f) { return f && f.language && /english/i.test(f.language); });
+      var targetFiles = engFiles.length > 0 ? engFiles : files;
+
       var parsed = [];
-
-      // ─── Format 1 (Current): Direct window.location.href in download button ────
-      // e.g. <button type="button" class="download-btn" onclick="showToast(); window.location.href='https://cvt...mkv'">
-      //        <span>📥 Download 1080p</span><small>(2.27 GB)</small>
-      //      </button>
-      var btnRegex = /<button[^>]*onclick=["'][^"']*window\.location\.href\s*=\s*['"]([^'"]+)['"][^"']*["'][^>]*>([\s\S]*?)<\/button>/gi;
-      var match;
-
-      while ((match = btnRegex.exec(html)) !== null) {
-        var rawUrl = match[1];
-        var btnInner = match[2];
-
-        var cleanUrl = String(rawUrl).split('?')[0].split('#')[0];
-        if (!cleanUrl.endsWith('.mkv')) cleanUrl += '.mkv';
-
-        var qMatch = btnInner.match(/Download\s*(\d+p?)/i);
-        var qualityStr = qMatch ? qMatch[1] : '';
-        if (qualityStr && !qualityStr.toLowerCase().endsWith('p')) {
-          qualityStr += 'p';
-        }
-
-        var sizeMatch = btnInner.match(/<small>\(([^)]+)\)<\/small>/i);
-        var sizeStr = sizeMatch ? sizeMatch[1] : '';
-
-        var qNum = parseQualityNumber(qualityStr) || 1080;
-        var qLabel = (qualityStr || (qNum + 'p')) + ' (MKV)';
-        if (sizeStr) qLabel += ' [' + sizeStr + ']';
-
+      for (var i = 0; i < targetFiles.length; i++) {
+        var f = targetFiles[i];
+        if (!f || !f.url) continue;
+        var qStr = f.quality ? String(f.quality) : '';
+        if (qStr && !qStr.toLowerCase().endsWith('p')) qStr += 'p';
+        var qNum = parseQualityNumber(qStr) || 1080;
+        var qLabel = (qStr || (qNum + 'p')) + ' (MKV)';
+        if (f.size) qLabel += ' [' + f.size + ']';
         parsed.push({
           quality: qLabel,
           qualityNum: qNum,
-          url: cleanUrl,
-          size: sizeStr
+          url: f.url,
+          size: f.size || ''
         });
-      }
-
-      // ─── Format 2 (Legacy): requestDownload('movie', 'id', ...) in onclick ─────
-      if (parsed.length === 0) {
-        var preConverted = [];
-        var dlMatches = [...html.matchAll(/requestDownload\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]+)['"]\s*\)/gi)];
-        for (var d = 0; d < dlMatches.length; d++) {
-          var dm = dlMatches[d];
-          preConverted.push({
-            type: dm[1],
-            id: dm[2],
-            season: dm[3],
-            episode: dm[4],
-            quality: dm[5]
-          });
-        }
-
-        for (var i = 0; i < preConverted.length; i++) {
-          var item = preConverted[i];
-          var dlApi = VIDVAULT_BASE + '/download-link/' + encodeURIComponent(item.type) + '/' + encodeURIComponent(item.id);
-          if (item.season && item.episode) {
-            dlApi += '/' + encodeURIComponent(item.season) + '/' + encodeURIComponent(item.episode);
-          }
-          dlApi += '/' + encodeURIComponent(item.quality);
-
-          try {
-            var dlRes = await fetch(dlApi, {
-              headers: {
-                'User-Agent': USER_AGENT,
-                'Referer': pageUrl,
-                'Accept': 'application/json, text/plain, */*',
-          'X-Playback-Environment': 'standard'
-              }
-            });
-            if (dlRes.ok) {
-              var data = await dlRes.json();
-              if (data && data.url) {
-                var cUrl = String(data.url).split('?')[0].split('#')[0];
-                if (!cUrl.endsWith('.mkv')) cUrl += '.mkv';
-
-                var legacyNum = parseQualityNumber(item.quality);
-                parsed.push({
-                  quality: (item.quality || 'Direct') + ' (MKV)',
-                  qualityNum: legacyNum,
-                  url: cUrl,
-                  size: ''
-                });
-              }
-            }
-          } catch (e) {}
-        }
       }
 
       if (parsed.length === 0) {

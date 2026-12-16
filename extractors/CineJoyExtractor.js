@@ -11,7 +11,7 @@
 
   var TAG = '[CineJoyExtractor]';
   // Active source domain — comment out the less performant one to switch:
-  var DOMAIN = 'https://bingr.one';
+  var DOMAIN = 'https://bingr.st';
   var WATCH_PREFIX = '/watch';
   // var DOMAIN = 'https://vidly.pro';
   // var WATCH_PREFIX = '';

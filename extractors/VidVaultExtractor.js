@@ -370,7 +370,8 @@
           'User-Agent': USER_AGENT,
           'Referer': pageReferer,
           'Origin': VIDLINK_BASE,
-          'Accept': 'application/json, text/plain, */*'
+          'Accept': 'application/json, text/plain, */*',
+          'X-Playback-Environment': 'standard'
         }
       });
       if (!apiRes.ok) return null;
@@ -416,6 +417,10 @@
       // ─── STREAM HEALTH CHECK ──────────────────────────────────────────────
       // Verify that the stream URL actually responds with video data.
       // If the CDN returns 429/428/403 (dead link), skip Vidlink so VidVault native can take over!
+      if (/fzmovies\.cms/i.test(parsedQualities[0].url)) {
+        console.warn(TAG + ' ⚠️ [Vidlink] Returned decoy/dead fzmovies.cms link, skipping to nxsha fallback!');
+        return null;
+      }
       var isAlive = await isStreamPlayable(parsedQualities[0].url, {});
       if (!isAlive) {
         console.warn(TAG + ' ⚠️ [Vidlink] Stream health check failed (dead or blocked link), skipping to VidVault fallback!');
@@ -538,7 +543,8 @@
               headers: {
                 'User-Agent': USER_AGENT,
                 'Referer': pageUrl,
-                'Accept': 'application/json, text/plain, */*'
+                'Accept': 'application/json, text/plain, */*',
+          'X-Playback-Environment': 'standard'
               }
             });
             if (dlRes.ok) {

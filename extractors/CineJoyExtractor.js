@@ -416,18 +416,31 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
 
       var streams = [];
 
+      function getProbeHeaders(url) {
+        if (/hakunaymatata\.com/i.test(url || '')) {
+          // Mobile WebViewPlayer always injects a browser User-Agent; probe with it so 428s are caught
+          return { 'User-Agent': USER_AGENT };
+        }
+        return { 'User-Agent': USER_AGENT, Referer: DOMAIN + '/', Origin: DOMAIN };
+      }
+
       if (token && orderedServers.length > 0) {
         for (var svi = 0; svi < orderedServers.length; svi++) {
           var sItem = orderedServers[svi];
           var sId = (sItem && sItem.id) || sItem;
           var sLabel = (sItem && sItem.label) || sId;
 
-          // If this is Edge and initial page load already provided Edge stream, use it instantly
+          // If this is Edge and initial page load already provided Edge stream, verify it before breaking
           var isEdge = (sLabel.toLowerCase() === 'edge' || sId === 'singularity' || sId === 'evion' || sId === 'edge');
           if (isEdge && initialStreams.length > 0) {
-            console.log(TAG + ' \u2705 [' + sLabel + '] Using ready initial stream (' + initialStreams.length + ' streams)');
-            streams = initialStreams;
-            break;
+            var initUrl = initialStreams[0] && initialStreams[0].url;
+            if (initUrl && (await isStreamPlayable(initUrl, getProbeHeaders(initUrl)))) {
+              console.log(TAG + ' \u2705 [' + sLabel + '] Using ready initial stream (' + initialStreams.length + ' streams)');
+              streams = initialStreams;
+              break;
+            }
+            console.warn(TAG + ' ⚠️ [' + sLabel + '] initial stream failed health check — trying next server');
+            continue;
           }
 
           try {
@@ -452,9 +465,13 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
               var sText = await sRes.text();
               var sData = decryptPayload(sText);
               if (sData && Array.isArray(sData.streams) && sData.streams.length > 0) {
-                console.log(TAG + ' \u2705 [' + sLabel + '] Got ' + sData.streams.length + ' streams');
-                streams = streams.concat(sData.streams);
-                break;
+                var srvUrl = sData.streams[0] && sData.streams[0].url;
+                if (srvUrl && (await isStreamPlayable(srvUrl, getProbeHeaders(srvUrl)))) {
+                  console.log(TAG + ' \u2705 [' + sLabel + '] Got ' + sData.streams.length + ' streams');
+                  streams = streams.concat(sData.streams);
+                  break;
+                }
+                console.warn(TAG + ' ⚠️ [' + sLabel + '] stream failed health check — trying next server');
               }
             }
           } catch (svErr) {
@@ -1113,7 +1130,7 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
 
       var isHakuna = /hakunaymatata\.com/i.test(primaryUrl);
       var playbackHeaders = isHakuna
-        ? {}
+        ? { Referer: '' }
         : {
             'User-Agent': USER_AGENT,
             Referer: DOMAIN + '/',

@@ -570,8 +570,11 @@
       var primaryLang = extractLanguageGroup(primary.quality || primary.label);
 
       var needsNxshaRef = /workers\.dev|itsnitrox\.tech|streamflixserver\.site|111477\.xyz/i.test(primary.url);
+      var isHakuna = /hakunaymatata\.com/i.test(primary.url);
       var playbackHeaders = Object.assign(
-        needsNxshaRef ? { 'User-Agent': USER_AGENT, 'Referer': DOMAIN + '/', 'Origin': DOMAIN } : {},
+        needsNxshaRef
+          ? { 'User-Agent': USER_AGENT, 'Referer': DOMAIN + '/', 'Origin': DOMAIN }
+          : (isHakuna ? { 'Referer': '' } : {}),
         primary.headers || {}
       );
 

@@ -344,6 +344,7 @@
           provider: 'VidVault',
           headers: primaryHeaders,
           subtitles: [],
+          _nxshaServer: entry.provider,
         };
       }
       return null;
@@ -604,21 +605,30 @@
       var type = isTv ? 'tv' : 'movie';
       console.log(TAG + ' 🔍 Extracting for ' + type + ' tmdbId=' + tmdbId + (isTv ? ' (S' + (season || 1) + 'E' + (episode || 1) + ')' : ''));
 
-      // Run nxsha.space (Priority 1), Vidlink (Priority 2), and Native VidVault (Priority 3) in parallel.
+      // Run nxsha.space, Vidlink, and Native VidVault in parallel.
+      // Priority: 1) nxsha [mahalala] -> 2) Vidlink -> 3) VidVault Native (/resolve/mkv/) -> 4) nxsha [k4khdhub/moviesdrive/movone]
       var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
       var vidlinkPromise = extractVidlink(type, tmdbId, season, episode);
       var nativePromise = extractNativeVidVault(type, tmdbId, season, episode, title, year);
 
       var nxshaResult = await nxshaPromise;
-      if (nxshaResult) return nxshaResult;
+      if (nxshaResult && nxshaResult._nxshaServer === 'mahalala') {
+        delete nxshaResult._nxshaServer;
+        return nxshaResult;
+      }
 
-      console.log(TAG + ' 🔄 nxsha.space unavailable, trying Vidlink fallback...');
+      console.log(TAG + ' 🔄 nxsha [mahalala] unavailable, trying Vidlink...');
       var vidlinkResult = await vidlinkPromise;
       if (vidlinkResult) return vidlinkResult;
 
-      console.log(TAG + ' 🔄 Vidlink skipped/unavailable, using VidVault native fallback...');
+      console.log(TAG + ' 🔄 Vidlink skipped/unavailable, using VidVault native...');
       var nativeResult = await nativePromise;
       if (nativeResult) return nativeResult;
+
+      if (nxshaResult) {
+        delete nxshaResult._nxshaServer;
+        return nxshaResult;
+      }
 
       console.warn(TAG + ' ❌ All download engines (nxsha, Vidlink, VidVault) failed for tmdbId=' + tmdbId);
       return null;

@@ -44,7 +44,11 @@
         signal: controller ? controller.signal : undefined
       });
       if (timeoutId) clearTimeout(timeoutId);
-      // Status 200 or 206 confirms the CDN is alive and serving bytes!
+      var ct = (res.headers && typeof res.headers.get === 'function' ? (res.headers.get('content-type') || '') : '').toLowerCase();
+      if (/text\/html|dash\+xml|mpegurl|text\/xml|application\/xml|application\/json/i.test(ct)) {
+        return false;
+      }
+      // Status 200 or 206 confirms the CDN is alive and serving video bytes!
       return res.status === 200 || res.status === 206;
     } catch (e) {
       return false;
@@ -224,7 +228,7 @@
 
   function isNonDirectDownloadUrl(url) {
     if (!url || typeof url !== 'string') return true;
-    if (/\.m3u8(\?|$)/i.test(url)) return true;
+    if (/\.(m3u8|mpd)(\?|$)/i.test(url)) return true;
     return /pixeldrain\.(dev|com)\/u\/|hubcloud\.mov|hubdrive\.blog|gdflix\.|filepress\.|gdtot\.|krakenfiles\./i.test(url);
   }
   function extractNxshaLanguageGroup(raw) {
@@ -238,7 +242,7 @@
     return m ? (m[1].toUpperCase() === '4K' ? '4K' : m[1].toLowerCase()) : 'HD';
   }
   function scoreNxshaDownload(src) {
-    if (!src || !src.url || src.isEmbed || src.type === 'embed' || src.type === 'hls' || src.type === 'm3u8' || isNonDirectDownloadUrl(src.url)) return -1000;
+    if (!src || !src.url || src.isEmbed || src.type === 'embed' || src.type === 'hls' || src.type === 'm3u8' || src.type === 'dash' || isNonDirectDownloadUrl(src.url)) return -1000;
     var label = String(src.quality || src.label || '').toLowerCase(), score = 0;
     if (/\benglish\b|\beng\b/.test(label)) score += 200;
     else if (/original audio|\boriginal\b/.test(label)) score += 100;

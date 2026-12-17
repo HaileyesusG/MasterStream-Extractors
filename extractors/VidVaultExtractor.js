@@ -392,16 +392,14 @@
       var q720 = qualities['720'] && (qualities['720'].url || qualities['720'].file);
       var q480 = qualities['480'] && (qualities['480'].url || qualities['480'].file);
 
-      // Provide 1080p, 720p, and 480p options (hide 360p)
-      var effective720 = q720 || q1080;
-
+      // Provide 1080p, 720p, and 480p options (hide 360p) — only include each distinct URL once
       if (q1080) {
         parsedQualities.push({ quality: '1080p', url: q1080 });
       }
-      if (effective720) {
-        parsedQualities.push({ quality: '720p', url: effective720 });
+      if (q720 && q720 !== q1080) {
+        parsedQualities.push({ quality: '720p', url: q720 });
       }
-      if (q480) {
+      if (q480 && q480 !== q720 && q480 !== q1080) {
         parsedQualities.push({ quality: '480p', url: q480 });
       }
 
@@ -605,32 +603,27 @@
       var type = isTv ? 'tv' : 'movie';
       console.log(TAG + ' 🔍 Extracting for ' + type + ' tmdbId=' + tmdbId + (isTv ? ' (S' + (season || 1) + 'E' + (episode || 1) + ')' : ''));
 
-      // Run nxsha.space, Vidlink, and Native VidVault in parallel.
-      // Priority: 1) nxsha [mahalala] -> 2) Vidlink -> 3) VidVault Native (/resolve/mkv/) -> 4) nxsha [k4khdhub/moviesdrive/movone]
-      var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
-      var vidlinkPromise = extractVidlink(type, tmdbId, season, episode);
+      // Run Native VidVault, Vidlink, and nxsha.space in parallel.
+      // Priority: 1) VidVault Native (/resolve/mkv/) -> 2) Vidlink -> 3) nxsha.space
       var nativePromise = extractNativeVidVault(type, tmdbId, season, episode, title, year);
+      var vidlinkPromise = extractVidlink(type, tmdbId, season, episode);
+      var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
 
-      var nxshaResult = await nxshaPromise;
-      if (nxshaResult && nxshaResult._nxshaServer === 'mahalala') {
-        delete nxshaResult._nxshaServer;
-        return nxshaResult;
-      }
-
-      console.log(TAG + ' 🔄 nxsha [mahalala] unavailable, trying Vidlink...');
-      var vidlinkResult = await vidlinkPromise;
-      if (vidlinkResult) return vidlinkResult;
-
-      console.log(TAG + ' 🔄 Vidlink skipped/unavailable, using VidVault native...');
       var nativeResult = await nativePromise;
       if (nativeResult) return nativeResult;
 
+      console.log(TAG + ' 🔄 VidVault native unavailable, trying Vidlink...');
+      var vidlinkResult = await vidlinkPromise;
+      if (vidlinkResult) return vidlinkResult;
+
+      console.log(TAG + ' 🔄 Vidlink skipped/unavailable, trying nxsha.space...');
+      var nxshaResult = await nxshaPromise;
       if (nxshaResult) {
         delete nxshaResult._nxshaServer;
         return nxshaResult;
       }
 
-      console.warn(TAG + ' ❌ All download engines (nxsha, Vidlink, VidVault) failed for tmdbId=' + tmdbId);
+      console.warn(TAG + ' ❌ All download engines (VidVault, Vidlink, nxsha) failed for tmdbId=' + tmdbId);
       return null;
     } catch (e) {
       console.error(TAG + ' 💥 Unexpected extraction error: ' + (e.message || e));

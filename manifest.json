@@ -1,5 +1,5 @@
 {
-    "version":  457,
+    "version":  458,
     "providerPriority":  [
                              "LordFlix",
                              "CineJoy",
@@ -17,7 +17,7 @@
     "providers":  {
                       "CineJoy":  {
                                       "file":  "extractors/CineJoyExtractor.js",
-                                      "hash":  "22888949454DFF448A727CEE880979C1",
+                                      "hash":  "87B2D05E546833CBF24000F9166C9089",
                                       "webBaseUrl":  "https://vidly.pro/",
                                       "nativeMode":  false,
                                       "mediaTypes":  [

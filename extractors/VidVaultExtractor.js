@@ -239,7 +239,7 @@
   }
   function extractNxshaQualityLabel(raw) {
     var m = String(raw || '').match(/\b(2160p|4K|1080p|720p|480p|360p)\b/i);
-    return m ? (m[1].toUpperCase() === '4K' ? '4K' : m[1].toLowerCase()) : 'HD';
+    return m ? (m[1].toUpperCase() === '4K' ? '2160p' : m[1].toLowerCase()) : 'HD';
   }
   function scoreNxshaDownload(src) {
     if (!src || !src.url || src.isEmbed || src.type === 'embed' || src.type === 'hls' || src.type === 'm3u8' || src.type === 'dash' || isNonDirectDownloadUrl(src.url)) return -1000;
@@ -331,8 +331,8 @@
         if (parsedQualities.length === 0) continue;
 
         parsedQualities.sort(function (a, b) {
-          var na = a.quality === '4K' ? 2160 : (parseInt(a.quality, 10) || 0);
-          var nb = b.quality === '4K' ? 2160 : (parseInt(b.quality, 10) || 0);
+          var na = parseInt(a.quality, 10) || 0;
+          var nb = parseInt(b.quality, 10) || 0;
           return nb - na;
         });
 

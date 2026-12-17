@@ -296,38 +296,40 @@
         var entry = results[i];
         if (!entry) continue;
 
-        var primary = null;
-        var primaryHeaders = {};
-        for (var candIdx = 0; candIdx < Math.min(entry.sources.length, 4); candIdx++) {
-          var cand = entry.sources[candIdx];
-          var needsNxshaRef = /workers\.dev|itsnitrox\.tech|streamflixserver\.site|111477\.xyz/i.test(cand.url);
-          var candHeaders = Object.assign(
-            needsNxshaRef ? { 'User-Agent': USER_AGENT, 'Referer': NXSHA_DOMAIN + '/', 'Origin': NXSHA_DOMAIN } : {},
-            cand.headers || {}
+        var topLang = extractNxshaLanguageGroup(entry.sources[0].quality || entry.sources[0].label);
+        var langFiltered = entry.sources.filter(function (s) {
+          return !topLang || extractNxshaLanguageGroup(s.quality || s.label) === topLang;
+        }).slice(0, 10);
+
+        var buildCandHeaders = function (u, h) {
+          var needsRef = /workers\.dev|itsnitrox\.tech|streamflixserver\.site|111477\.xyz/i.test(u);
+          return Object.assign(
+            needsRef ? { 'User-Agent': USER_AGENT, 'Referer': NXSHA_DOMAIN + '/', 'Origin': NXSHA_DOMAIN } : {},
+            h || {}
           );
-          if (await isStreamPlayable(cand.url, candHeaders, 4500)) {
-            primary = cand;
-            primaryHeaders = candHeaders;
-            break;
-          }
-        }
-        if (!primary) continue;
+        };
 
-        var primaryLang = extractNxshaLanguageGroup(primary.quality || primary.label);
-        var primaryQ = extractNxshaQualityLabel(primary.quality || primary.label);
-        var parsedQualities = [{ quality: primaryQ, url: primary.url }];
+        var aliveFlags = await Promise.all(langFiltered.map(function (cand) {
+          return isStreamPlayable(cand.url, buildCandHeaders(cand.url, cand.headers), 4500);
+        }));
+
+        var parsedQualities = [];
         var seenQ = {};
-        seenQ[primaryQ] = true;
-
-        for (var j = 1; j < entry.sources.length; j++) {
-          var s = entry.sources[j];
-          if (primaryLang && extractNxshaLanguageGroup(s.quality || s.label) !== primaryLang) continue;
+        var primaryHeaders = {};
+        for (var j = 0; j < langFiltered.length; j++) {
+          if (!aliveFlags[j]) continue;
+          var s = langFiltered[j];
           var qLabel = extractNxshaQualityLabel(s.quality || s.label);
           if (!seenQ[qLabel]) {
             seenQ[qLabel] = true;
+            if (parsedQualities.length === 0) {
+              primaryHeaders = buildCandHeaders(s.url, s.headers);
+            }
             parsedQualities.push({ quality: qLabel, url: s.url });
           }
         }
+        if (parsedQualities.length === 0) continue;
+
         parsedQualities.sort(function (a, b) {
           var na = a.quality === '4K' ? 2160 : (parseInt(a.quality, 10) || 0);
           var nb = b.quality === '4K' ? 2160 : (parseInt(b.quality, 10) || 0);

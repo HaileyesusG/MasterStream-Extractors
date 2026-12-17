@@ -57,7 +57,7 @@
 
   var NXSHA_DOMAIN = 'https://nxsha.space';
   var NXSHA_KEY = '38c8cd65d781936f4b9fe1fd985234fd7335699855051abf76ea3493bcfc0120';
-  var NXSHA_DL_SERVERS = ['mahalala', 'k4khdhub', 'moviesdrive', 'movone'];
+  var NXSHA_DL_SERVERS = ['mahalala', 'k4khdhub', 'filmyfly', 'moviesdrive', 'movone'];
 
   // ─── Pure-JS Crypto for nxsha.space (MD5 + AES-256-CBC + EVP_BytesToKey) ──
   function utf8ToBytes(str) {
@@ -299,7 +299,7 @@
         var topLang = extractNxshaLanguageGroup(entry.sources[0].quality || entry.sources[0].label);
         var langFiltered = entry.sources.filter(function (s) {
           return !topLang || extractNxshaLanguageGroup(s.quality || s.label) === topLang;
-        }).slice(0, 10);
+        }).slice(0, 12);
 
         var buildCandHeaders = function (u, h) {
           var needsRef = /workers\.dev|itsnitrox\.tech|streamflixserver\.site|111477\.xyz/i.test(u);

@@ -1111,15 +1111,20 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
           ')'
       );
 
+      var isHakuna = /hakunaymatata\.com/i.test(primaryUrl);
+      var playbackHeaders = isHakuna
+        ? {}
+        : {
+            'User-Agent': USER_AGENT,
+            Referer: DOMAIN + '/',
+            Origin: DOMAIN,
+          };
+
       var cineJoyResult = {
         url: primaryUrl,
-        quality: 'Auto',
+        quality: (primaryUrl.indexOf('.m3u8') === -1 && finalQualities.length <= 1) ? (primaryTrack.quality || '1080p') : 'Auto',
         provider: 'CineJoy',
-        headers: {
-          'User-Agent': USER_AGENT,
-          Referer: DOMAIN + '/',
-          Origin: DOMAIN,
-        },
+        headers: playbackHeaders,
         subtitles: subtitles,
         qualities: finalQualities,
         audioTracks: audioTracks.length > 1 ? audioTracks : undefined,

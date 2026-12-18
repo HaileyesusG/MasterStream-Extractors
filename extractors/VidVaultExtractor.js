@@ -22,6 +22,8 @@
   var VIDVAULT_BASE = 'https://vidvault.to';
   var VIDLINK_BASE = 'https://vidlink.pro';
   var ENC_API = 'https://enc-dec.app/api/enc-vidlink';
+  var BINGR_BASE = 'https://bingr.st';
+  var BINGR_CIPHER_KEY = 'vY7#qL2!mZ9@wK4$';
   var USER_AGENT =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
@@ -580,6 +582,154 @@
     }
   }
 
+  // ─── Engine 4 (FALLBACK PRIORITY 4): CineJoy Prism Direct MP4 ────────────────
+  function decodeBingrBase64(b64) {
+    if (typeof atob === 'function') return atob(b64);
+    if (typeof Buffer !== 'undefined') return Buffer.from(b64, 'base64').toString('binary');
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+    var str = String(b64).replace(/[=]+$/, ''), output = '';
+    for (var bc = 0, bs = 0, buffer, idx = 0; (buffer = str.charAt(idx++)); ~buffer && ((bs = bc % 4 ? bs * 64 + buffer : buffer), bc++ % 4) ? (output += String.fromCharCode(255 & (bs >> ((-2 * bc) & 6)))) : 0) {
+      buffer = chars.indexOf(buffer);
+    }
+    return output;
+  }
+
+  function decryptBingrPayload(sealed) {
+    if (!sealed || typeof sealed !== 'string' || sealed.indexOf('v1.') !== 0) return null;
+    try {
+      var b64 = sealed.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+      var binaryStr = decodeBingrBase64(b64);
+      var rawBytes = new Uint8Array(binaryStr.length);
+      for (var i = 0; i < binaryStr.length; i++) rawBytes[i] = binaryStr.charCodeAt(i);
+      var nonce = rawBytes.subarray(0, 12);
+      var payload = rawBytes.slice(12);
+      var state = [];
+      for (var s = 0; s < 4; s++) {
+        var n = (0x811c9dc5 ^ (0x9e3779b9 * s)) >>> 0;
+        for (var k = 0; k < BINGR_CIPHER_KEY.length; k++) n = Math.imul(n ^ BINGR_CIPHER_KEY.charCodeAt(k), 0x1000193) >>> 0;
+        for (var p = 0; p < nonce.length; p++) n = Math.imul(n ^ nonce[p], 0x1000193) >>> 0;
+        state.push(n);
+      }
+      var s0 = state[0], s1 = state[1], s2 = state[2], s3 = state[3], keystreamWord = 0;
+      for (var t = 0; t < payload.length; t++) {
+        if ((3 & t) === 0) {
+          s2 >>>= 0; s3 >>>= 0;
+          var eSum = ((s0 >>>= 0) + (s1 >>>= 0)) | 0;
+          s0 = s1 ^ (s1 >>> 9);
+          s1 = (s2 + (s2 << 3)) | 0;
+          s3 = (s3 + 1) | 0;
+          s2 = ((s2 << 21) | (s2 >>> 11)) + (eSum = (eSum + s3) | 0) | 0;
+          keystreamWord = eSum >>> 0;
+        }
+        payload[t] ^= (keystreamWord >>> ((3 & t) * 8)) & 255;
+      }
+      return JSON.parse(bytesToUtf8(payload));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function extractCineJoyPrism(type, tmdbId, season, episode) {
+    try {
+      var isTv = type === 'tv';
+      var pageUrl = isTv
+        ? BINGR_BASE + '/watch/tv/' + tmdbId + '/' + (season || 1) + '/' + (episode || 1)
+        : BINGR_BASE + '/watch/movie/' + tmdbId;
+      console.log(TAG + ' 🚀 [CineJoy Prism Fallback] Fetching ' + pageUrl);
+
+      var pageRes = await fetchWithTimeout(pageUrl, {
+        headers: { 'User-Agent': USER_AGENT, 'Referer': BINGR_BASE + '/', 'Origin': BINGR_BASE }
+      }, 6000);
+      if (!pageRes || !pageRes.ok) return null;
+
+      var html = await pageRes.text();
+      var tokenMatch = html.match(/\\*"token\\*":\s*\\*"([^\\"]+)/);
+      var token = tokenMatch ? tokenMatch[1] : null;
+      if (!token) return null;
+
+      var qParams = 'kind=' + (isTv ? 'tv' : 'movie') +
+        '&provider=prism' +
+        '&t=' + encodeURIComponent(token) +
+        '&tmdb=' + encodeURIComponent(tmdbId);
+      if (isTv) {
+        qParams += '&s=' + encodeURIComponent(season || 1) +
+          '&e=' + encodeURIComponent(episode || 1) +
+          '&season=' + encodeURIComponent(season || 1) +
+          '&episode=' + encodeURIComponent(episode || 1);
+      }
+
+      var sRes = await fetchWithTimeout(BINGR_BASE + '/api/sources?' + qParams, {
+        headers: { 'User-Agent': USER_AGENT, 'Referer': pageUrl, 'Origin': BINGR_BASE }
+      }, 6000);
+      if (!sRes || !sRes.ok) return null;
+
+      var sData = decryptBingrPayload(await sRes.text());
+      var rawStreams = sData && Array.isArray(sData.streams) ? sData.streams : [];
+      if (rawStreams.length === 0) return null;
+
+      // Keep only direct MP4 / downloadable URLs (skip .m3u8/.mpd)
+      var mp4Streams = rawStreams.filter(function (st) {
+        if (!st || !st.url) return false;
+        var u = st.url.replace(/&amp;/g, '&').replace(/\\u0026/g, '&');
+        return !isNonDirectDownloadUrl(u) && st.type !== 'hls' && st.type !== 'dash';
+      });
+      if (mp4Streams.length === 0) return null;
+
+      // Prefer English / Original audio track; fall back to first available language
+      var engStreams = mp4Streams.filter(function (st) {
+        var lang = String(st.language || st.label || '').toLowerCase();
+        return /\benglish\b|\beng\b|\boriginal\b/.test(lang);
+      });
+      var chosen = engStreams.length > 0 ? engStreams : mp4Streams;
+
+      var seenQ = {};
+      var parsedQualities = [];
+      for (var i = 0; i < chosen.length; i++) {
+        var st = chosen[i];
+        var u = st.url.replace(/&amp;/g, '&').replace(/\\u0026/g, '&');
+        var qLabel = String(st.quality || st.label || 'HD').replace(/^[^·]*·\s*/, '').trim();
+        if (/^4k$/i.test(qLabel)) qLabel = '2160p';
+        if (!seenQ[qLabel]) {
+          seenQ[qLabel] = true;
+          parsedQualities.push({
+            quality: qLabel,
+            qualityNum: parseQualityNumber(qLabel) || 720,
+            url: u
+          });
+        }
+      }
+      if (parsedQualities.length === 0) return null;
+
+      parsedQualities.sort(function (a, b) { return b.qualityNum - a.qualityNum; });
+
+      var probeHeaders = function (u) {
+        return /hakunaymatata\.com/i.test(u)
+          ? { 'User-Agent': USER_AGENT }
+          : { 'User-Agent': USER_AGENT, 'Referer': BINGR_BASE + '/', 'Origin': BINGR_BASE };
+      };
+      var checks = await Promise.all(parsedQualities.map(function (p) {
+        return isStreamPlayable(p.url, probeHeaders(p.url), 3500);
+      }));
+      var alive = parsedQualities.filter(function (p, idx) { return checks[idx]; });
+      if (alive.length === 0) return null;
+
+      var finalQualities = alive.map(function (p) { return { quality: p.quality, url: p.url }; });
+      console.log(TAG + ' ✅ [CineJoy Prism] Extracted ' + finalQualities.length + ' MP4 streams (' + finalQualities.map(function (q) { return q.quality; }).join(', ') + '), best: ' + finalQualities[0].quality);
+
+      return {
+        url: finalQualities[0].url,
+        quality: finalQualities[0].quality,
+        qualities: finalQualities,
+        provider: 'VidVault',
+        headers: probeHeaders(finalQualities[0].url),
+        subtitles: []
+      };
+    } catch (e) {
+      console.warn(TAG + ' ⚠️ [CineJoy Prism Fallback] Error: ' + (e.message || e));
+      return null;
+    }
+  }
+
   // ─── Main Extract Function ───────────────────────────────────────────────────
   async function extract(tmdbId, arg1, arg2, arg3, arg4, arg5, arg6) {
     var isTv, season, episode, title, imdbId, year;
@@ -620,11 +770,12 @@
       var type = isTv ? 'tv' : 'movie';
       console.log(TAG + ' 🔍 Extracting for ' + type + ' tmdbId=' + tmdbId + (isTv ? ' (S' + (season || 1) + 'E' + (episode || 1) + ')' : ''));
 
-      // Run Native VidVault, Vidlink, and nxsha.space in parallel.
-      // Priority: 1) VidVault Native (/resolve/mkv/) -> 2) Vidlink -> 3) nxsha.space
+      // Run Native VidVault, Vidlink, nxsha.space, and CineJoy Prism in parallel.
+      // Priority: 1) VidVault Native (/resolve/mkv/) -> 2) Vidlink -> 3) nxsha.space -> 4) CineJoy Prism
       var nativePromise = extractNativeVidVault(type, tmdbId, season, episode, title, year);
       var vidlinkPromise = extractVidlink(type, tmdbId, season, episode);
       var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
+      var prismPromise = extractCineJoyPrism(type, tmdbId, season, episode);
 
       var nativeResult = await nativePromise;
       if (nativeResult) return nativeResult;
@@ -640,7 +791,11 @@
         return nxshaResult;
       }
 
-      console.warn(TAG + ' ❌ All download engines (VidVault, Vidlink, nxsha) failed for tmdbId=' + tmdbId);
+      console.log(TAG + ' 🔄 nxsha.space unavailable, trying CineJoy Prism...');
+      var prismResult = await prismPromise;
+      if (prismResult) return prismResult;
+
+      console.warn(TAG + ' ❌ All download engines (VidVault, Vidlink, nxsha, CineJoy Prism) failed for tmdbId=' + tmdbId);
       return null;
     } catch (e) {
       console.error(TAG + ' 💥 Unexpected extraction error: ' + (e.message || e));

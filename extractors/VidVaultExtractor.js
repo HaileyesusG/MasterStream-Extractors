@@ -31,6 +31,19 @@
     return m ? parseInt(m[1], 10) : 0;
   }
 
+  async function fetchWithTimeout(url, opts, timeoutMs) {
+    var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timeoutId = controller ? setTimeout(function () { try { controller.abort(); } catch (e) {} }, timeoutMs || 6000) : null;
+    try {
+      var res = await fetch(url, Object.assign({}, opts || {}, { signal: controller ? controller.signal : undefined }));
+      if (timeoutId) clearTimeout(timeoutId);
+      return res;
+    } catch (e) {
+      if (timeoutId) clearTimeout(timeoutId);
+      throw e;
+    }
+  }
+
   // Fast pre-flight health check to verify a stream link is actually reachable and not blocked (HTTP 429/428/403)
   async function isStreamPlayable(url, headers, timeoutMs) {
     if (!url) return false;
@@ -57,7 +70,7 @@
 
   var NXSHA_DOMAIN = 'https://nxsha.space';
   var NXSHA_KEY = '38c8cd65d781936f4b9fe1fd985234fd7335699855051abf76ea3493bcfc0120';
-  var NXSHA_DL_SERVERS = ['mahalala', 'k4khdhub', 'filmyfly', 'moviesdrive', 'movone'];
+  var NXSHA_DL_SERVERS = ['mahalala', 'moviesdrive', 'filmyfly', 'k4khdhub', 'movone'];
 
   // ─── Pure-JS Crypto for nxsha.space (MD5 + AES-256-CBC + EVP_BytesToKey) ──
   function utf8ToBytes(str) {
@@ -261,8 +274,6 @@
       console.log(TAG + ' 🚀 [nxsha Priority 1] Querying downloads for TMDB ' + tmdbId);
       var dlHeaders = { 'User-Agent': USER_AGENT, 'Referer': NXSHA_DOMAIN + '/', 'Origin': NXSHA_DOMAIN };
       var results = await Promise.all(NXSHA_DL_SERVERS.map(async function (providerId) {
-        var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-        var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 7000) : null;
         try {
           var q = encryptNxshaPayload({
             provider: providerId,
@@ -273,11 +284,9 @@
             episode: String(episode || 1),
             method: 'dl',
           });
-          var res = await fetch(NXSHA_DOMAIN + '/api/sources?q=' + encodeURIComponent(q), {
+          var res = await fetchWithTimeout(NXSHA_DOMAIN + '/api/sources?q=' + encodeURIComponent(q), {
             headers: dlHeaders,
-            signal: ctrl ? ctrl.signal : undefined,
-          });
-          if (timer) clearTimeout(timer);
+          }, 6000);
           if (!res || !res.ok) return null;
           var json = await res.json();
           var dec = json && json._hash ? decryptNxshaHash(json._hash) : json;
@@ -287,30 +296,28 @@
           valid.sort(function (a, b) { return scoreNxshaDownload(b) - scoreNxshaDownload(a); });
           return { provider: providerId, sources: valid };
         } catch (e) {
-          if (timer) clearTimeout(timer);
           return null;
         }
       }));
 
-      for (var i = 0; i < results.length; i++) {
-        var entry = results[i];
-        if (!entry) continue;
+      var buildCandHeaders = function (u, h) {
+        var needsRef = /workers\.dev|itsnitrox\.tech|streamflixserver\.site|111477\.xyz/i.test(u);
+        return Object.assign(
+          needsRef ? { 'User-Agent': USER_AGENT, 'Referer': NXSHA_DOMAIN + '/', 'Origin': NXSHA_DOMAIN } : {},
+          h || {}
+        );
+      };
 
+      // Probe all non-empty servers in parallel so dead/403 servers don't stall working ones like moviesdrive (MD-4K)
+      var probedServers = await Promise.all(results.map(async function (entry) {
+        if (!entry) return null;
         var topLang = extractNxshaLanguageGroup(entry.sources[0].quality || entry.sources[0].label);
         var langFiltered = entry.sources.filter(function (s) {
           return !topLang || extractNxshaLanguageGroup(s.quality || s.label) === topLang;
-        }).slice(0, 12);
-
-        var buildCandHeaders = function (u, h) {
-          var needsRef = /workers\.dev|itsnitrox\.tech|streamflixserver\.site|111477\.xyz/i.test(u);
-          return Object.assign(
-            needsRef ? { 'User-Agent': USER_AGENT, 'Referer': NXSHA_DOMAIN + '/', 'Origin': NXSHA_DOMAIN } : {},
-            h || {}
-          );
-        };
+        }).slice(0, 8);
 
         var aliveFlags = await Promise.all(langFiltered.map(function (cand) {
-          return isStreamPlayable(cand.url, buildCandHeaders(cand.url, cand.headers), 4500);
+          return isStreamPlayable(cand.url, buildCandHeaders(cand.url, cand.headers), 3500);
         }));
 
         var parsedQualities = [];
@@ -328,7 +335,7 @@
             parsedQualities.push({ quality: qLabel, url: s.url });
           }
         }
-        if (parsedQualities.length === 0) continue;
+        if (parsedQualities.length === 0) return null;
 
         parsedQualities.sort(function (a, b) {
           var na = parseInt(a.quality, 10) || 0;
@@ -336,15 +343,25 @@
           return nb - na;
         });
 
-        console.log(TAG + ' ✅ [nxsha ' + entry.provider + '] Extracted ' + parsedQualities.length + ' download qualities, best: ' + parsedQualities[0].quality);
         return {
-          url: parsedQualities[0].url,
-          quality: parsedQualities[0].quality,
-          qualities: parsedQualities,
+          provider: entry.provider,
+          parsedQualities: parsedQualities,
+          primaryHeaders: primaryHeaders,
+        };
+      }));
+
+      for (var i = 0; i < probedServers.length; i++) {
+        var picked = probedServers[i];
+        if (!picked) continue;
+        console.log(TAG + ' ✅ [nxsha ' + picked.provider + '] Extracted ' + picked.parsedQualities.length + ' download qualities, best: ' + picked.parsedQualities[0].quality);
+        return {
+          url: picked.parsedQualities[0].url,
+          quality: picked.parsedQualities[0].quality,
+          qualities: picked.parsedQualities,
           provider: 'VidVault',
-          headers: primaryHeaders,
+          headers: picked.primaryHeaders,
           subtitles: [],
-          _nxshaServer: entry.provider,
+          _nxshaServer: picked.provider,
         };
       }
       return null;
@@ -358,7 +375,7 @@
   async function extractVidlink(type, tmdbId, season, episode) {
     try {
       console.log(TAG + ' 🚀 [Vidlink Priority 1] Requesting token for TMDB ' + tmdbId);
-      var encRes = await fetch(ENC_API + '?text=' + tmdbId);
+      var encRes = await fetchWithTimeout(ENC_API + '?text=' + tmdbId, {}, 5000);
       if (!encRes.ok) return null;
       var encJson = await encRes.json();
       var token = encJson && encJson.result;
@@ -372,7 +389,7 @@
         ? VIDLINK_BASE + '/tv/' + tmdbId + '/' + (season || 1) + '/' + (episode || 1)
         : VIDLINK_BASE + '/movie/' + tmdbId;
 
-      var apiRes = await fetch(apiUrl, {
+      var apiRes = await fetchWithTimeout(apiUrl, {
         headers: {
           'User-Agent': USER_AGENT,
           'Referer': pageReferer,
@@ -380,7 +397,7 @@
           'Accept': 'application/json, text/plain, */*',
           'X-Playback-Environment': 'standard'
         }
-      });
+      }, 7000);
       if (!apiRes.ok) return null;
       var data = await apiRes.json();
       var stream = data && data.stream;
@@ -472,13 +489,13 @@
         : VIDVAULT_BASE + '/resolve/mkv/movie/' + tmdbId;
 
       console.log(TAG + ' 🚀 [VidVault Native] Fetching MKV API: ' + mkvApiUrl);
-      var apiRes = await fetch(mkvApiUrl, {
+      var apiRes = await fetchWithTimeout(mkvApiUrl, {
         headers: {
           'User-Agent': USER_AGENT,
           'Referer': pageUrl,
           'Accept': 'application/json, text/plain, */*'
         }
-      });
+      }, 6000);
 
       if (!apiRes.ok) {
         console.warn(TAG + ' ⚠️ [VidVault Native] MKV API HTTP ' + apiRes.status);

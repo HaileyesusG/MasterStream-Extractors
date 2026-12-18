@@ -1,5 +1,5 @@
 {
-    "version":  465,
+    "version":  466,
     "providerPriority":  [
                              "LordFlix",
                              "CineJoy",
@@ -27,7 +27,7 @@
                                   },
                       "VidVault":  {
                                        "file":  "extractors/VidVaultExtractor.js",
-                                       "hash":  "3674B176258C60F343CB32C5CC834BA3",
+                                       "hash":  "2F762281F4DE86D7A9D3921B21E4F2A3",
                                        "nativeMode":  false,
                                        "mediaTypes":  [
                                                           "movie",

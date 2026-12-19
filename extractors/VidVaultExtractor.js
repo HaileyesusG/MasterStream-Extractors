@@ -487,8 +487,8 @@
         ? VIDVAULT_BASE + '/tv/' + tmdbId + '/' + (season || 1) + '/' + (episode || 1)
         : VIDVAULT_BASE + '/movie/' + tmdbId;
       var mkvApiUrl = type === 'tv'
-        ? VIDVAULT_BASE + '/resolve/mkv/tv/' + tmdbId + '/' + (season || 1) + '/' + (episode || 1)
-        : VIDVAULT_BASE + '/resolve/mkv/movie/' + tmdbId;
+        ? VIDVAULT_BASE + '/api/tv/' + tmdbId + '/' + (season || 1) + '/' + (episode || 1)
+        : VIDVAULT_BASE + '/api/movie/' + tmdbId;
 
       console.log(TAG + ' 🚀 [VidVault Native] Fetching MKV API: ' + mkvApiUrl);
       var apiRes = await fetchWithTimeout(mkvApiUrl, {
@@ -770,17 +770,17 @@
       var type = isTv ? 'tv' : 'movie';
       console.log(TAG + ' 🔍 Extracting for ' + type + ' tmdbId=' + tmdbId + (isTv ? ' (S' + (season || 1) + 'E' + (episode || 1) + ')' : ''));
 
-      // Run CineJoy Prism, Vidlink, nxsha.space, and Native VidVault in parallel.
-      // Priority: 1) CineJoy Prism (bingr.st) -> 2) Vidlink -> 3) nxsha.space -> 4) VidVault Native (/resolve/mkv/)
-      var prismPromise = extractCineJoyPrism(type, tmdbId, season, episode);
+      // Run Native VidVault, Vidlink, nxsha.space, and CineJoy Prism in parallel.
+      // Priority: 1) VidVault Native (/resolve/mkv/) -> 2) Vidlink -> 3) nxsha.space -> 4) CineJoy Prism
+      var nativePromise = extractNativeVidVault(type, tmdbId, season, episode, title, year);
       var vidlinkPromise = extractVidlink(type, tmdbId, season, episode);
       var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
-      var nativePromise = extractNativeVidVault(type, tmdbId, season, episode, title, year);
+      var prismPromise = extractCineJoyPrism(type, tmdbId, season, episode);
 
-      var prismResult = await prismPromise;
-      if (prismResult) return prismResult;
+      var nativeResult = await nativePromise;
+      if (nativeResult) return nativeResult;
 
-      console.log(TAG + ' 🔄 CineJoy Prism unavailable, trying Vidlink...');
+      console.log(TAG + ' 🔄 VidVault native unavailable, trying Vidlink...');
       var vidlinkResult = await vidlinkPromise;
       if (vidlinkResult) return vidlinkResult;
 
@@ -791,11 +791,11 @@
         return nxshaResult;
       }
 
-      console.log(TAG + ' 🔄 nxsha.space unavailable, trying VidVault native...');
-      var nativeResult = await nativePromise;
-      if (nativeResult) return nativeResult;
+      console.log(TAG + ' 🔄 nxsha.space unavailable, trying CineJoy Prism...');
+      var prismResult = await prismPromise;
+      if (prismResult) return prismResult;
 
-      console.warn(TAG + ' ❌ All download engines (CineJoy Prism, Vidlink, nxsha, VidVault) failed for tmdbId=' + tmdbId);
+      console.warn(TAG + ' ❌ All download engines (VidVault, Vidlink, nxsha, CineJoy Prism) failed for tmdbId=' + tmdbId);
       return null;
     } catch (e) {
       console.error(TAG + ' 💥 Unexpected extraction error: ' + (e.message || e));

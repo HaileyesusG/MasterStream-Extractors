@@ -390,13 +390,13 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
       // Preferred server query order — edit here to change priority (GitHub hot-update)
       // Server IDs: prism=Prism(MULTI), singularity=Edge(HD), flux=Flux(HD),
       //             pulse=Pulse(HD), volt=Volt(HD), nimbus=Nimbus(HD), citadel=Citadel(MULTI)
-      // Server priority rank: Edge (0), Prism (1), Orbit (2), Zephyr (3), Comet (4), Flux (5), Pulse (6), Volt (7), Nimbus (8), Ember (9), Citadel (10)
+      // Server priority rank: Prism (0), Edge (1), Orbit (2), Zephyr (3), Comet (4), Flux (5), Pulse (6), Volt (7), Nimbus (8), Ember (9), Citadel (10)
       function getServerRank(s) {
         if (!s) return 999;
         var label = ((s && s.label) || '').toLowerCase();
         var id = ((s && s.id) || String(s)).toLowerCase();
-        if (label === 'edge' || id === 'singularity' || id === 'evion' || id === 'edge') return 0;
-        if (label === 'prism' || id === 'prism') return 1;
+        if (label === 'prism' || id === 'prism') return 0;
+        if (label === 'edge' || id === 'singularity' || id === 'evion' || id === 'edge') return 1;
         if (label === 'orbit' || id === 'orbit') return 2;
         if (label === 'zephyr' || id === 'zephyr') return 3;
         if (label === 'comet' || id === 'comet') return 4;
@@ -549,10 +549,30 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
         }
 
         var qLabel = sObj.quality || 'Auto';
+        if (/^4k$/i.test(String(qLabel).trim())) qLabel = '2160p';
         langMap[langName].push({
           quality: qLabel,
           url: sUrl,
+          isMp4: /\.mp4(\?|$)/i.test(sUrl) || sObj.type === 'mp4',
         });
+      }
+
+      function sortMp4QualitiesDesc(arr) {
+        var seen = {};
+        var out = [];
+        for (var i = 0; i < arr.length; i++) {
+          var q = arr[i].quality || 'HD';
+          if (!seen[q]) {
+            seen[q] = true;
+            out.push({ quality: q, url: arr[i].url });
+          }
+        }
+        out.sort(function (a, b) {
+          var na = parseInt(String(a.quality).replace(/\D/g, ''), 10) || 0;
+          var nb = parseInt(String(b.quality).replace(/\D/g, ''), 10) || 0;
+          return nb - na;
+        });
+        return out;
       }
 
       // Sort audio languages: English is FIRST. If English is not listed, Turkish, Spanish, French, etc. are prioritized over Russian.
@@ -585,11 +605,26 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
         var lKey = langOrder[lo];
         var qArr = langMap[lKey];
         if (qArr && qArr.length > 0) {
-          audioTracks.push({
-            language: lKey,
-            url: qArr[0].url,
-            qualities: qArr,
-          });
+          var trackIsMp4 = qArr.every(function (item) { return item.isMp4; });
+          if (trackIsMp4) {
+            var sortedMp4 = sortMp4QualitiesDesc(qArr);
+            var defIdx = sortedMp4.length >= 2 ? sortedMp4.length - 2 : 0;
+            langMap[lKey] = sortedMp4;
+            audioTracks.push({
+              language: lKey,
+              url: sortedMp4[defIdx].url,
+              quality: sortedMp4[defIdx].quality,
+              qualities: sortedMp4,
+              _isMp4: true,
+            });
+          } else {
+            audioTracks.push({
+              language: lKey,
+              url: qArr[0].url,
+              qualities: qArr,
+              _isMp4: false,
+            });
+          }
         }
       }
 
@@ -701,21 +736,24 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
       // Choose primary audio track (English is guaranteed at index 0)
       var primaryTrack = audioTracks[0];
       var primaryUrl = primaryTrack.url;
+      var primaryIsMp4 = !!primaryTrack._isMp4;
 
-      // Fetch primary master playlist text
+      // Fetch primary master playlist text (only for HLS / non-MP4 streams)
       var primaryManifestText = '';
-      try {
-        var pmRes = await fetch(primaryUrl, {
-          headers: {
-            'User-Agent': USER_AGENT,
-            Referer: DOMAIN + '/',
-            Origin: DOMAIN,
-          },
-        });
-        if (pmRes.ok) {
-          primaryManifestText = await pmRes.text();
-        }
-      } catch (pmErr) {}
+      if (!primaryIsMp4) {
+        try {
+          var pmRes = await fetch(primaryUrl, {
+            headers: {
+              'User-Agent': USER_AGENT,
+              Referer: DOMAIN + '/',
+              Origin: DOMAIN,
+            },
+          });
+          if (pmRes.ok) {
+            primaryManifestText = await pmRes.text();
+          }
+        } catch (pmErr) {}
+      }
 
       // Discover video variants from primaryManifestText
       var parsedVariants = [];
@@ -883,7 +921,9 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
       var finalQualities = [];
       var storedId = null;
 
-      if (synthesizedPlaylist) {
+      if (primaryIsMp4) {
+        finalQualities = primaryTrack.qualities || [];
+      } else if (synthesizedPlaylist) {
         try {
           var storeRes = await fetch(BACKEND_URL + '/api/cinejoy/playlist/store', {
             method: 'POST',
@@ -901,7 +941,9 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
         }
       }
 
-      if (storedId) {
+      if (primaryIsMp4) {
+        // Already populated with sorted MP4 qualities (no fake Auto), default URL is second-smallest
+      } else if (storedId) {
         var baseMasterUrl =
           BACKEND_URL + '/api/cinejoy/playlist?id=' + encodeURIComponent(storedId) + '&ext=.m3u8';
         primaryUrl = baseMasterUrl;
@@ -979,8 +1021,12 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
         var trackLang = audioTracks[atIdx].language;
         var originalQualities = langMap[trackLang] || [];
         var hasSeparateStream = originalQualities.length > 0 && originalQualities[0].url && originalQualities[0].url !== primaryTrack.url;
+        delete audioTracks[atIdx]._isMp4;
 
-        if (hasSeparateStream) {
+        if (primaryIsMp4) {
+          // Keep each language's own sorted MP4 qualities & second-smallest default URL
+          continue;
+        } else if (hasSeparateStream) {
           // If this language has its own independent stream (e.g. Turkish or Russian with distinct video/burned-in subtitles),
           // preserve its own distinct master URL and qualities so the on-screen video is NOT overwritten!
           audioTracks[atIdx].url = originalQualities[0].url;
@@ -1137,9 +1183,13 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
             Origin: DOMAIN,
           };
 
+      var defaultQualityLabel = primaryIsMp4
+        ? (primaryTrack.quality || (finalQualities[0] && finalQualities[0].quality) || '480p')
+        : ((primaryUrl.indexOf('.m3u8') === -1 && finalQualities.length <= 1) ? (primaryTrack.quality || '1080p') : 'Auto');
+
       var cineJoyResult = {
         url: primaryUrl,
-        quality: (primaryUrl.indexOf('.m3u8') === -1 && finalQualities.length <= 1) ? (primaryTrack.quality || '1080p') : 'Auto',
+        quality: defaultQualityLabel,
         provider: 'CineJoy',
         headers: playbackHeaders,
         subtitles: subtitles,

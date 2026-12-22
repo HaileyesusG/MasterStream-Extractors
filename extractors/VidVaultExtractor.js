@@ -46,6 +46,33 @@
     }
   }
 
+  async function probeVidVaultStream(url, headers, timeoutMs) {
+    if (!url) return 'dead';
+    try {
+      var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timeoutId = controller ? setTimeout(function () { try { controller.abort(); } catch (e) {} }, timeoutMs || 4000) : null;
+      var reqHeaders = Object.assign({}, headers || {}, { 'Range': 'bytes=0-10' });
+      var res = await fetch(url, {
+        method: 'GET',
+        headers: reqHeaders,
+        signal: controller ? controller.signal : undefined
+      });
+      if (timeoutId) clearTimeout(timeoutId);
+      var ct = (res.headers && typeof res.headers.get === 'function' ? (res.headers.get('content-type') || '') : '').toLowerCase();
+      if (/text\/html|dash\+xml|mpegurl|text\/xml|application\/xml|application\/json/i.test(ct)) {
+        return 'dead';
+      }
+      if (res.status === 200 || res.status === 206) return 'ok';
+      if (res.status >= 400) return 'dead';
+      return 'dead';
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || /abort|timeout/i.test(String(e.message || e)))) {
+        return 'cold';
+      }
+      return 'dead';
+    }
+  }
+
   // Fast pre-flight health check to verify a stream link is actually reachable and not blocked (HTTP 429/428/403)
   async function isStreamPlayable(url, headers, timeoutMs) {
     if (!url) return false;
@@ -542,20 +569,28 @@
         return b.qualityNum - a.qualityNum;
       });
 
-      // Fast parallel warm-up & health check (4s): promotes the highest verified-alive quality,
-      // but does NOT discard freshly-signed vidvault.to URLs if the worker is cold (>4s first byte).
+      // Fast parallel warm-up & health check (4s):
+      // - 'ok'   => alive video bytes (200/206)
+      // - 'cold' => timed out (>4s first byte)
+      // - 'dead' => HTTP >= 400 or HTML error page (e.g. Cloudflare Worker Error 1027 rate limit)
       var probeHeaders = { 'Referer': VIDVAULT_BASE + '/' };
-      var checks = await Promise.all(parsed.map(function (p) {
-        return isStreamPlayable(p.url, probeHeaders, 4000);
+      var statuses = await Promise.all(parsed.map(function (p) {
+        return probeVidVaultStream(p.url, probeHeaders, 4000);
       }));
 
-      var viableIndex = checks.indexOf(true);
-      if (viableIndex > 0) {
-        console.log(TAG + ' 🔄 [VidVault Native Fallback] Promoting verified stream: ' + parsed[viableIndex].quality);
-        var viable = parsed[viableIndex];
-        parsed = parsed.filter(function (p, idx) { return idx !== viableIndex; });
-        parsed.unshift(viable);
-      } else if (viableIndex === -1) {
+      var okItems = [];
+      var coldItems = [];
+      for (var si = 0; si < parsed.length; si++) {
+        if (statuses[si] === 'ok') okItems.push(parsed[si]);
+        else if (statuses[si] === 'cold') coldItems.push(parsed[si]);
+      }
+      parsed = okItems.concat(coldItems);
+
+      if (parsed.length === 0) {
+        console.warn(TAG + ' ⚠️ [VidVault Native] Worker rate-limited or dead (e.g. Cloudflare Error 1027) — skipping to next engine');
+        return null;
+      }
+      if (okItems.length === 0) {
         console.log(TAG + ' ⏳ [VidVault Native Fallback] Worker cold on probe, returning ' + parsed.length + ' freshly-signed streams anyway');
       }
 
@@ -770,17 +805,17 @@
       var type = isTv ? 'tv' : 'movie';
       console.log(TAG + ' 🔍 Extracting for ' + type + ' tmdbId=' + tmdbId + (isTv ? ' (S' + (season || 1) + 'E' + (episode || 1) + ')' : ''));
 
-      // Run CineJoy Prism, Vidlink, nxsha.space, and Native VidVault in parallel.
-      // Priority: 1) CineJoy Prism (bingr.st) -> 2) Vidlink -> 3) nxsha.space -> 4) VidVault Native (/api/)
-      var prismPromise = extractCineJoyPrism(type, tmdbId, season, episode);
+      // Run Native VidVault, Vidlink, nxsha.space, and CineJoy Prism in parallel.
+      // Priority: 1) VidVault Native (/api/) -> 2) Vidlink -> 3) nxsha.space -> 4) CineJoy Prism
+      var nativePromise = extractNativeVidVault(type, tmdbId, season, episode, title, year);
       var vidlinkPromise = extractVidlink(type, tmdbId, season, episode);
       var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
-      var nativePromise = extractNativeVidVault(type, tmdbId, season, episode, title, year);
+      var prismPromise = extractCineJoyPrism(type, tmdbId, season, episode);
 
-      var prismResult = await prismPromise;
-      if (prismResult) return prismResult;
+      var nativeResult = await nativePromise;
+      if (nativeResult) return nativeResult;
 
-      console.log(TAG + ' 🔄 CineJoy Prism unavailable, trying Vidlink...');
+      console.log(TAG + ' 🔄 VidVault native unavailable, trying Vidlink...');
       var vidlinkResult = await vidlinkPromise;
       if (vidlinkResult) return vidlinkResult;
 
@@ -791,11 +826,11 @@
         return nxshaResult;
       }
 
-      console.log(TAG + ' 🔄 nxsha.space unavailable, trying VidVault native...');
-      var nativeResult = await nativePromise;
-      if (nativeResult) return nativeResult;
+      console.log(TAG + ' 🔄 nxsha.space unavailable, trying CineJoy Prism...');
+      var prismResult = await prismPromise;
+      if (prismResult) return prismResult;
 
-      console.warn(TAG + ' ❌ All download engines (CineJoy Prism, Vidlink, nxsha, VidVault) failed for tmdbId=' + tmdbId);
+      console.warn(TAG + ' ❌ All download engines (VidVault, Vidlink, nxsha, CineJoy Prism) failed for tmdbId=' + tmdbId);
       return null;
     } catch (e) {
       console.error(TAG + ' 💥 Unexpected extraction error: ' + (e.message || e));

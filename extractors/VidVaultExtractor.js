@@ -239,21 +239,164 @@
     }
     return s;
   }
-  function encryptNxshaPayload(obj) {
-    var withMeta = Object.assign({}, obj, { _req_ts: Date.now(), _req_salt: Math.random().toString(36).substring(2, 12) });
-    var pt = utf8ToBytes(JSON.stringify(withMeta)), pad = 16 - (pt.length % 16), padded = new Uint8Array(pt.length + pad);
-    padded.set(pt, 0); for (var p = pt.length; p < padded.length; p++) padded[p] = pad;
-    var salt = new Uint8Array(8); for (var s = 0; s < 8; s++) salt[s] = Math.floor(Math.random() * 256);
-    var derived = evpBytesToKey(utf8ToBytes(NXSHA_KEY), salt), w = aesExpandKey256(derived.key), prev = derived.iv;
-    var out = new Uint8Array(16 + padded.length); out.set([0x53,0x61,0x6c,0x74,0x65,0x64,0x5f,0x5f], 0); out.set(salt, 8);
-    for (var i = 0; i < padded.length; i += 16) {
-      var blk = new Uint8Array(16); for (var j = 0; j < 16; j++) blk[j] = padded[i + j] ^ prev[j];
-      var enc = aesEncryptBlock(blk, w); out.set(enc, 16 + i); prev = enc;
+  // ─── Pure-JS v8. Cipher (XChaCha20-Poly1305, no BigInt/WASM) ───────────────
+  var V8_KEY = new Uint8Array([
+    0x32,0x27,0x6a,0x26,0xd2,0x70,0x96,0x1c,0x03,0xfa,0x82,0x77,0xb8,0x8c,0x6f,0x96,
+    0xb9,0x29,0x34,0x69,0x8e,0xc9,0x46,0x3b,0x66,0x6b,0xaa,0x0c,0xea,0x8c,0x03,0x31
+  ]);
+  var V8_AAD = new Uint8Array([
+    0x6e,0x78,0x73,0x68,0x61,0x2d,0x72,0x6f,0x75,0x74,0x65,0x2d,0x74,0x6f,0x6b,0x65,0x6e,0x3a,0x76,0x38
+  ]);
+  function rotl32(v, n) { return ((v << n) | (v >>> (32 - n))) >>> 0; }
+  function chachaQR(s, a, b, c, d) {
+    s[a] = (s[a] + s[b]) >>> 0; s[d] = rotl32(s[d] ^ s[a], 16);
+    s[c] = (s[c] + s[d]) >>> 0; s[b] = rotl32(s[b] ^ s[c], 12);
+    s[a] = (s[a] + s[b]) >>> 0; s[d] = rotl32(s[d] ^ s[a], 8);
+    s[c] = (s[c] + s[d]) >>> 0; s[b] = rotl32(s[b] ^ s[c], 7);
+  }
+  function chachaBlock(key32, counter, nonce12, isHChaCha) {
+    var s = new Uint32Array(16);
+    s[0] = 0x61707865; s[1] = 0x3320646e; s[2] = 0x79622d32; s[3] = 0x6b206574;
+    for (var i = 0; i < 8; i++) s[4 + i] = (key32[i*4] | (key32[i*4+1]<<8) | (key32[i*4+2]<<16) | (key32[i*4+3]<<24)) >>> 0;
+    if (isHChaCha) {
+      for (var i = 0; i < 4; i++) s[12 + i] = (nonce12[i*4] | (nonce12[i*4+1]<<8) | (nonce12[i*4+2]<<16) | (nonce12[i*4+3]<<24)) >>> 0;
+    } else {
+      s[12] = counter >>> 0;
+      for (var i = 0; i < 3; i++) s[13 + i] = (nonce12[i*4] | (nonce12[i*4+1]<<8) | (nonce12[i*4+2]<<16) | (nonce12[i*4+3]<<24)) >>> 0;
     }
-    return bytesToBase64(out).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+    var w = new Uint32Array(s);
+    for (var i = 0; i < 10; i++) {
+      chachaQR(w, 0, 4, 8, 12); chachaQR(w, 1, 5, 9, 13); chachaQR(w, 2, 6, 10, 14); chachaQR(w, 3, 7, 11, 15);
+      chachaQR(w, 0, 5, 10, 15); chachaQR(w, 1, 6, 11, 12); chachaQR(w, 2, 7, 8, 13); chachaQR(w, 3, 4, 9, 14);
+    }
+    if (isHChaCha) {
+      var out = new Uint8Array(32), idxs = [0,1,2,3,12,13,14,15];
+      for (var i = 0; i < 8; i++) {
+        var v = w[idxs[i]];
+        out[i*4] = v & 0xff; out[i*4+1] = (v>>>8)&0xff; out[i*4+2] = (v>>>16)&0xff; out[i*4+3] = (v>>>24)&0xff;
+      }
+      return out;
+    }
+    var out = new Uint8Array(64);
+    for (var i = 0; i < 16; i++) {
+      var v = (w[i] + s[i]) >>> 0;
+      out[i*4] = v & 0xff; out[i*4+1] = (v>>>8)&0xff; out[i*4+2] = (v>>>16)&0xff; out[i*4+3] = (v>>>24)&0xff;
+    }
+    return out;
+  }
+  function poly1305Tag(key32, aad, ct) {
+    var r = new Uint16Array(10), h = new Uint32Array(10), pad = new Uint16Array(8), t = new Uint16Array(8);
+    for (var i = 0; i < 8; i++) t[i] = key32[i*2] | (key32[i*2+1] << 8);
+    r[0] = t[0] & 0x1fff;
+    r[1] = ((t[0] >>> 13) | (t[1] << 3)) & 0x1fff;
+    r[2] = ((t[1] >>> 10) | (t[2] << 6)) & 0x1f03;
+    r[3] = ((t[2] >>> 7) | (t[3] << 9)) & 0x1fff;
+    r[4] = ((t[3] >>> 4) | (t[4] << 12)) & 0x00ff;
+    r[5] = (t[4] >>> 1) & 0x1ffe;
+    r[6] = ((t[4] >>> 14) | (t[5] << 2)) & 0x1fff;
+    r[7] = ((t[5] >>> 11) | (t[6] << 5)) & 0x1f81;
+    r[8] = ((t[6] >>> 8) | (t[7] << 8)) & 0x1fff;
+    r[9] = (t[7] >>> 5) & 0x007f;
+    for (var i = 0; i < 8; i++) pad[i] = key32[16 + i*2] | (key32[16 + i*2 + 1] << 8);
+    function addBlock(chunk) {
+      var u = new Uint32Array(10);
+      for (var i = 0; i < 8; i++) t[i] = chunk[i*2] | (chunk[i*2+1] << 8);
+      h[0] += t[0] & 0x1fff;
+      h[1] += ((t[0] >>> 13) | (t[1] << 3)) & 0x1fff;
+      h[2] += ((t[1] >>> 10) | (t[2] << 6)) & 0x1fff;
+      h[3] += ((t[2] >>> 7) | (t[3] << 9)) & 0x1fff;
+      h[4] += ((t[3] >>> 4) | (t[4] << 12)) & 0x1fff;
+      h[5] += (t[4] >>> 1) & 0x1fff;
+      h[6] += ((t[4] >>> 14) | (t[5] << 2)) & 0x1fff;
+      h[7] += ((t[5] >>> 11) | (t[6] << 5)) & 0x1fff;
+      h[8] += ((t[6] >>> 8) | (t[7] << 8)) & 0x1fff;
+      h[9] += (t[7] >>> 5) | (1 << 11);
+      for (var i = 0; i < 10; i++) {
+        var d = 0;
+        for (var j = 0; j < 10; j++) d += h[j] * (j <= i ? r[i - j] : 5 * r[i + 10 - j]);
+        u[i] = d;
+      }
+      var c = 0;
+      for (var i = 0; i < 10; i++) { c += u[i]; h[i] = c & 0x1fff; c = Math.floor(c / 8192); }
+      h[0] += c * 5; c = h[0] >>> 13; h[0] &= 0x1fff; h[1] += c;
+    }
+    function feed(data) {
+      for (var i = 0; i < data.length; i += 16) {
+        var blk = new Uint8Array(16);
+        blk.set(data.subarray(i, Math.min(i + 16, data.length)), 0);
+        addBlock(blk);
+      }
+    }
+    feed(aad); feed(ct);
+    var lens = new Uint8Array(16), al = aad.length, cl = ct.length;
+    for (var i = 0; i < 4; i++) { lens[i] = (al >>> (i*8)) & 0xff; lens[8+i] = (cl >>> (i*8)) & 0xff; }
+    addBlock(lens);
+    var c = 0;
+    for (var i = 1; i < 10; i++) { h[i] += c; c = h[i] >>> 13; h[i] &= 0x1fff; }
+    h[0] += c * 5; c = h[0] >>> 13; h[0] &= 0x1fff; h[1] += c;
+    var g = new Uint32Array(10); c = 5;
+    for (var i = 0; i < 10; i++) { g[i] = h[i] + c; c = g[i] >>> 13; g[i] &= 0x1fff; }
+    g[9] -= 1 << 13;
+    var mask = (g[9] >>> 31) - 1, nmask = ~mask;
+    for (var i = 0; i < 10; i++) h[i] = (h[i] & nmask) | (g[i] & mask);
+    var f = new Uint32Array(8);
+    f[0] = (h[0] | (h[1] << 13)) & 0xffff;
+    f[1] = ((h[1] >>> 3) | (h[2] << 10)) & 0xffff;
+    f[2] = ((h[2] >>> 6) | (h[3] << 7)) & 0xffff;
+    f[3] = ((h[3] >>> 9) | (h[4] << 4)) & 0xffff;
+    f[4] = ((h[4] >>> 12) | (h[5] << 1) | (h[6] << 14)) & 0xffff;
+    f[5] = ((h[6] >>> 2) | (h[7] << 11)) & 0xffff;
+    f[6] = ((h[7] >>> 5) | (h[8] << 8)) & 0xffff;
+    f[7] = ((h[8] >>> 8) | (h[9] << 5)) & 0xffff;
+    var mac = new Uint8Array(16); c = 0;
+    for (var i = 0; i < 8; i++) {
+      c += f[i] + pad[i];
+      mac[i*2] = c & 0xff; mac[i*2+1] = (c >>> 8) & 0xff; c >>>= 16;
+    }
+    return mac;
+  }
+
+  function encryptNxshaPayload(obj) {
+    var pt = utf8ToBytes(JSON.stringify(obj));
+    var nonce24 = new Uint8Array(24);
+    for (var n = 0; n < 24; n++) nonce24[n] = Math.floor(Math.random() * 256);
+    var subkey = chachaBlock(V8_KEY, 0, nonce24.subarray(0, 16), true);
+    var nonce12 = new Uint8Array(12);
+    nonce12.set(nonce24.subarray(16, 24), 4);
+    var polyKey = chachaBlock(subkey, 0, nonce12, false).subarray(0, 32);
+    var ct = new Uint8Array(pt.length);
+    for (var i = 0; i < pt.length; i += 64) {
+      var ks = chachaBlock(subkey, 1 + (i >>> 6), nonce12, false);
+      var end = Math.min(64, pt.length - i);
+      for (var j = 0; j < end; j++) ct[i + j] = pt[i + j] ^ ks[j];
+    }
+    var tag = poly1305Tag(polyKey, V8_AAD, ct);
+    var out = new Uint8Array(24 + ct.length + 16);
+    out.set(nonce24, 0); out.set(ct, 24); out.set(tag, 24 + ct.length);
+    return 'v8.' + bytesToBase64(out).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
   }
   function decryptNxshaHash(hash) {
     if (!hash || typeof hash !== 'string') return null;
+    if (hash.indexOf('v8.') === 0) {
+      var b64v8 = hash.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64v8.length % 4 !== 0) b64v8 += '=';
+      var rawV8 = base64ToBytes(b64v8);
+      if (rawV8.length < 40) return null;
+      var nonce24 = rawV8.subarray(0, 24);
+      var ct = rawV8.subarray(24, rawV8.length - 16);
+      var subkey = chachaBlock(V8_KEY, 0, nonce24.subarray(0, 16), true);
+      var nonce12 = new Uint8Array(12);
+      nonce12.set(nonce24.subarray(16, 24), 4);
+      var pt = new Uint8Array(ct.length);
+      for (var i = 0; i < ct.length; i += 64) {
+        var ks = chachaBlock(subkey, 1 + (i >>> 6), nonce12, false);
+        var end = Math.min(64, ct.length - i);
+        for (var j = 0; j < end; j++) pt[i + j] = ct[i + j] ^ ks[j];
+      }
+      var parsedV8 = JSON.parse(bytesToUtf8(pt));
+      if (parsedV8 && typeof parsedV8 === 'object') { delete parsedV8._req_ts; delete parsedV8._req_salt; }
+      return parsedV8;
+    }
     var b64 = hash.replace(/-/g, '+').replace(/_/g, '/'); while (b64.length % 4 !== 0) b64 += '=';
     var raw = base64ToBytes(b64); if (raw.length < 32) return null;
     var salt = raw.subarray(8, 16), ct = raw.subarray(16); if (ct.length === 0 || ct.length % 16 !== 0) return null;

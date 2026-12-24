@@ -948,12 +948,12 @@
       var type = isTv ? 'tv' : 'movie';
       console.log(TAG + ' 🔍 Extracting for ' + type + ' tmdbId=' + tmdbId + (isTv ? ' (S' + (season || 1) + 'E' + (episode || 1) + ')' : ''));
 
-      // Run Native VidVault, Vidlink, nxsha.space, and CineJoy Prism in parallel.
-      // Priority: 1) VidVault Native (/api/) -> 2) Vidlink -> 3) nxsha.space -> 4) CineJoy Prism
+      // Run Native VidVault, Vidlink, CineJoy Prism, and nxsha.space in parallel.
+      // Priority: 1) VidVault Native (/api/) -> 2) Vidlink -> 3) CineJoy Prism (bingr.st) -> 4) nxsha.space
       var nativePromise = extractNativeVidVault(type, tmdbId, season, episode, title, year);
       var vidlinkPromise = extractVidlink(type, tmdbId, season, episode);
-      var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
       var prismPromise = extractCineJoyPrism(type, tmdbId, season, episode);
+      var nxshaPromise = extractNxshaDownload(type, tmdbId, imdbId, season, episode);
 
       var nativeResult = await nativePromise;
       if (nativeResult) return nativeResult;
@@ -962,18 +962,18 @@
       var vidlinkResult = await vidlinkPromise;
       if (vidlinkResult) return vidlinkResult;
 
-      console.log(TAG + ' 🔄 Vidlink skipped/unavailable, trying nxsha.space...');
+      console.log(TAG + ' 🔄 Vidlink skipped/unavailable, trying CineJoy Prism...');
+      var prismResult = await prismPromise;
+      if (prismResult) return prismResult;
+
+      console.log(TAG + ' 🔄 CineJoy Prism unavailable, trying nxsha.space...');
       var nxshaResult = await nxshaPromise;
       if (nxshaResult) {
         delete nxshaResult._nxshaServer;
         return nxshaResult;
       }
 
-      console.log(TAG + ' 🔄 nxsha.space unavailable, trying CineJoy Prism...');
-      var prismResult = await prismPromise;
-      if (prismResult) return prismResult;
-
-      console.warn(TAG + ' ❌ All download engines (VidVault, Vidlink, nxsha, CineJoy Prism) failed for tmdbId=' + tmdbId);
+      console.warn(TAG + ' ❌ All download engines (VidVault, Vidlink, CineJoy Prism, nxsha) failed for tmdbId=' + tmdbId);
       return null;
     } catch (e) {
       console.error(TAG + ' 💥 Unexpected extraction error: ' + (e.message || e));

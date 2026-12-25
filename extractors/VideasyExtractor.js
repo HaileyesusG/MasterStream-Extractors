@@ -624,7 +624,7 @@
 
         // Step 1: Encrypt request payload via enc-dec.app
         var encController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        var encTimeout = encController ? setTimeout(function () { try { encController.abort(); } catch (e) {} }, 6500) : null;
+        var encTimeout = encController ? setTimeout(function () { try { encController.abort(); } catch (e) {} }, 10000) : null;
         var encRes = await fetch(
           'https://enc-dec.app/api/enc-cinejoy?url=' + encodeURIComponent(targetUrl),
           {
@@ -668,7 +668,7 @@
 
         // Step 3: Decrypt response payload via enc-dec.app
         var decController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        var decTimeout = decController ? setTimeout(function () { try { decController.abort(); } catch (e) {} }, 6500) : null;
+        var decTimeout = decController ? setTimeout(function () { try { decController.abort(); } catch (e) {} }, 10000) : null;
         var decRes = await fetch('https://enc-dec.app/api/dec-cinejoy', {
           method: 'POST',
           headers: {
@@ -771,13 +771,43 @@
       return null;
     }
 
-    // Query servers in parallel batches of 3 (preserving priority order) so one slow server doesn't stall the rest
-    for (var bi = 0; bi < servers.length; bi += 3) {
-      var batch = servers.slice(bi, bi + 3);
-      var batchResults = await Promise.all(batch.map(tryServer));
-      for (var ri = 0; ri < batchResults.length; ri++) {
-        if (batchResults[ri]) return batchResults[ri];
+    // Query servers in parallel batches of 2 (Light + Nebula first, then Solara)
+    // Return Light immediately if it succeeds; if Nebula finishes first, give Light 1.5s before returning Nebula.
+    for (var bi = 0; bi < servers.length; bi += 2) {
+      var batch = servers.slice(bi, bi + 2);
+      if (batch.length === 1) {
+        var singleRes = await tryServer(batch[0]);
+        if (singleRes) return singleRes;
+        continue;
       }
+      var picked = await new Promise(function (resolve) {
+        var doneCount = 0;
+        var resolved = false;
+        var results = [null, null];
+        var graceTimer = null;
+        function finish(val) {
+          if (resolved) return;
+          resolved = true;
+          if (graceTimer) clearTimeout(graceTimer);
+          resolve(val);
+        }
+        batch.forEach(function (srv, idx) {
+          tryServer(srv).then(function (res) {
+            results[idx] = res || null;
+            doneCount++;
+            if (idx === 0 && results[0]) {
+              finish(results[0]);
+            } else if (doneCount === 2) {
+              finish(results[0] || results[1] || null);
+            } else if (idx === 1 && results[1] && !graceTimer) {
+              graceTimer = setTimeout(function () {
+                finish(results[0] || results[1]);
+              }, 1500);
+            }
+          });
+        });
+      });
+      if (picked) return picked;
     }
 
     console.warn(TAG + ' ❌ All servers failed or returned unplayable streams');

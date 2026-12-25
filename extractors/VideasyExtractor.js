@@ -531,7 +531,7 @@
       return null;
     }
 
-    var defaultServers = ['Light', 'Nebula', 'Lisbon', 'Comet', 'Zenith'];
+    var defaultServers = ['Light', 'Nebula', 'Solara'];
     async function getWingServers() {
       var now = Date.now();
       if (serversCache && now < serversCacheExpiry) return serversCache;
@@ -551,7 +551,9 @@
           var sData = await sRes.json();
           var sList = Array.isArray(sData) ? sData : (sData && Array.isArray(sData.servers) ? sData.servers : []);
           if (sList.length > 0) {
-            var dynNames = sList.map(function (s) { return s.name; }).filter(Boolean);
+            var dynNames = sList
+              .map(function (s) { return s.name; })
+              .filter(function (name) { return name && name.toLowerCase() !== 'polaris'; });
             var ordered = [];
             for (var pi = 0; pi < defaultServers.length; pi++) {
               if (dynNames.indexOf(defaultServers[pi]) !== -1) ordered.push(defaultServers[pi]);

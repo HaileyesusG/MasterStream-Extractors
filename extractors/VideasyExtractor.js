@@ -14,8 +14,10 @@
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
   var TMDB_KEY = 'a2dc7e427ce7dc4a54a518f239a51909';
 
-  // In-memory cache for media metadata (title, year, imdbId)
+  // In-memory caches
   var metaCache = {};
+  var serversCache = null;
+  var serversCacheExpiry = 0;
 
   // Catalog of Amharic dubbed movies and TV series
   var AMHARIC_CATALOG = {
@@ -65,8 +67,8 @@
     return AMHARIC_CATALOG;
   }
 
-  async function isStreamPlayable(url, headers) {
-    if (!url) return false;
+  async function fetchPlayableM3u8(url, headers) {
+    if (!url) return null;
     try {
       var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       var timeoutId = controller
@@ -83,15 +85,22 @@
         signal: controller ? controller.signal : undefined,
       });
       if (timeoutId) clearTimeout(timeoutId);
-      if (!res || !res.ok) return false;
+      if (!res || !res.ok) return null;
       var text = await res.text();
-      if (text.indexOf('<html') > -1 || text.indexOf('<!DOCTYPE') > -1) {
-        return false;
+      if (!text || text.indexOf('<html') > -1 || text.indexOf('<!DOCTYPE') > -1) {
+        return null;
       }
-      return text.indexOf('#EXTM3U') > -1 || (res.status >= 200 && res.status < 400);
+      if (text.indexOf('#EXTM3U') > -1 || (res.status >= 200 && res.status < 400)) {
+        return text;
+      }
+      return null;
     } catch (e) {
-      return false;
+      return null;
     }
+  }
+
+  async function isStreamPlayable(url, headers) {
+    return (await fetchPlayableM3u8(url, headers)) !== null;
   }
 
   async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode, title) {
@@ -405,12 +414,15 @@
         }
 
         var storePromises = allItemsToStore.map(function (item) {
+          var stCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          var stTimer = stCtrl ? setTimeout(function () { try { stCtrl.abort(); } catch (e) {} }, 5000) : null;
           return fetch('https://backendmasterstream.onrender.com/api/cinejoy/playlist/store', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ playlist: item.playlist }),
+            signal: stCtrl ? stCtrl.signal : undefined,
           })
-            .then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (res) { if (stTimer) clearTimeout(stTimer); return res.ok ? res.json() : null; })
             .then(function (data) {
               return {
                 quality: item.quality,
@@ -418,6 +430,7 @@
               };
             })
             .catch(function () {
+              if (stTimer) clearTimeout(stTimer);
               return { quality: item.quality, url: item.fallback };
             });
         });
@@ -518,18 +531,63 @@
       return null;
     }
 
-    if (isTvShow && (await isTurkishTvSeries(tmdbId || id))) {
+    var defaultServers = ['Light', 'Nebula', 'Lisbon', 'Comet', 'Zenith'];
+    async function getWingServers() {
+      var now = Date.now();
+      if (serversCache && now < serversCacheExpiry) return serversCache;
+      try {
+        var sController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var sTimeout = sController ? setTimeout(function () { try { sController.abort(); } catch (e) {} }, 2500) : null;
+        var sRes = await fetch('https://api.wing.st/servers', {
+          headers: {
+            Origin: 'https://cinejoy.pk',
+            Referer: 'https://cinejoy.pk/',
+            'User-Agent': USER_AGENT,
+          },
+          signal: sController ? sController.signal : undefined,
+        });
+        if (sTimeout) clearTimeout(sTimeout);
+        if (sRes && sRes.ok) {
+          var sData = await sRes.json();
+          var sList = Array.isArray(sData) ? sData : (sData && Array.isArray(sData.servers) ? sData.servers : []);
+          if (sList.length > 0) {
+            var dynNames = sList.map(function (s) { return s.name; }).filter(Boolean);
+            var ordered = [];
+            for (var pi = 0; pi < defaultServers.length; pi++) {
+              if (dynNames.indexOf(defaultServers[pi]) !== -1) ordered.push(defaultServers[pi]);
+            }
+            for (var di = 0; di < dynNames.length; di++) {
+              if (ordered.indexOf(dynNames[di]) === -1) ordered.push(dynNames[di]);
+            }
+            if (ordered.length > 0) {
+              serversCache = ordered;
+              serversCacheExpiry = now + 5 * 60 * 1000;
+              return ordered;
+            }
+          }
+        }
+      } catch (e) {}
+      return defaultServers;
+    }
+
+    // Run Turkish check, metadata lookup (if needed), server list, and Amharic catalog warm-up in parallel
+    var preflight = await Promise.all([
+      isTvShow ? isTurkishTvSeries(tmdbId || id) : Promise.resolve(false),
+      (!title || !year || !imdbId) ? resolveMediaMeta(tmdbId, isTvShow) : Promise.resolve(null),
+      getWingServers(),
+      getAmharicCatalog(),
+    ]);
+
+    if (preflight[0]) {
       console.log(TAG + ' 🇹🇷 Skipping Turkish TV series (' + (tmdbId || id) + ') — VidSrcCC is the dedicated Turkish provider');
       return null;
     }
-
-    // Auto-resolve missing title / year / imdbId from TMDB
-    if (!title || !year || !imdbId) {
-      var meta = await resolveMediaMeta(tmdbId, isTvShow);
-      if (!title && meta.title) title = meta.title;
-      if (!year && meta.year) year = meta.year;
-      if (!imdbId && meta.imdbId) imdbId = meta.imdbId;
+    if (preflight[1]) {
+      if (!title && preflight[1].title) title = preflight[1].title;
+      if (!year && preflight[1].year) year = preflight[1].year;
+      if (!imdbId && preflight[1].imdbId) imdbId = preflight[1].imdbId;
     }
+    var servers = preflight[2] || defaultServers;
 
     console.log(
       TAG +
@@ -542,40 +600,7 @@
         (isTvShow ? ' s=' + season + ' e=' + episode : '')
     );
 
-    var defaultServers = ['Light', 'Lisbon', 'Nebula', 'Comet', 'Zenith'];
-    var servers = defaultServers;
-    try {
-      var sController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      var sTimeout = sController ? setTimeout(function () { sController.abort(); }, 2500) : null;
-      var sRes = await fetch('https://api.wing.st/servers', {
-        headers: {
-          Origin: 'https://cinejoy.pk',
-          Referer: 'https://cinejoy.pk/',
-          'User-Agent': USER_AGENT,
-        },
-        signal: sController ? sController.signal : undefined,
-      });
-      if (sTimeout) clearTimeout(sTimeout);
-      if (sRes && sRes.ok) {
-        var sData = await sRes.json();
-        var sList = Array.isArray(sData) ? sData : (sData && Array.isArray(sData.servers) ? sData.servers : []);
-        if (sList.length > 0) {
-          var dynNames = sList.map(function (s) { return s.name; }).filter(Boolean);
-          var prioritized = ['Light', 'Lisbon', 'Nebula', 'Comet', 'Zenith'];
-          var ordered = [];
-          for (var pi = 0; pi < prioritized.length; pi++) {
-            if (dynNames.indexOf(prioritized[pi]) !== -1) ordered.push(prioritized[pi]);
-          }
-          for (var di = 0; di < dynNames.length; di++) {
-            if (ordered.indexOf(dynNames[di]) === -1) ordered.push(dynNames[di]);
-          }
-          if (ordered.length > 0) servers = ordered;
-        }
-      }
-    } catch (e) {}
-
-    for (var si = 0; si < servers.length; si++) {
-      var server = servers[si];
+    async function tryServer(server) {
       try {
         var targetUrl =
           'https://api.wing.st/?title=' +
@@ -597,7 +622,7 @@
 
         // Step 1: Encrypt request payload via enc-dec.app
         var encController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        var encTimeout = encController ? setTimeout(function () { encController.abort(); }, 5000) : null;
+        var encTimeout = encController ? setTimeout(function () { try { encController.abort(); } catch (e) {} }, 6500) : null;
         var encRes = await fetch(
           'https://enc-dec.app/api/enc-cinejoy?url=' + encodeURIComponent(targetUrl),
           {
@@ -606,16 +631,16 @@
           }
         );
         if (encTimeout) clearTimeout(encTimeout);
-        if (!encRes.ok) continue;
+        if (!encRes.ok) return null;
 
         var encText = await encRes.text();
         var encData = null;
         try {
           encData = JSON.parse(encText);
         } catch (_) {
-          continue;
+          return null;
         }
-        if (!encData || !encData.result || !encData.result.data || !encData.result.state) continue;
+        if (!encData || !encData.result || !encData.result.data || !encData.result.state) return null;
 
         // Step 2: Post binary data to api.wing.st/g via XHR / Node postBinary
         var postBody = base64UrlDecodeToUint8(encData.result.data);
@@ -633,15 +658,15 @@
           );
         } catch (xhrErr) {
           console.warn(TAG + ' ⚠️ Binary post to api.wing.st/g failed for [' + server + ']: ' + (xhrErr.message || xhrErr));
-          continue;
+          return null;
         }
 
-        if (!gBytes || gBytes.length === 0) continue;
+        if (!gBytes || gBytes.length === 0) return null;
         var gBase64Url = base64UrlEncode(gBytes);
 
         // Step 3: Decrypt response payload via enc-dec.app
         var decController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        var decTimeout = decController ? setTimeout(function () { decController.abort(); }, 5000) : null;
+        var decTimeout = decController ? setTimeout(function () { try { decController.abort(); } catch (e) {} }, 6500) : null;
         var decRes = await fetch('https://enc-dec.app/api/dec-cinejoy', {
           method: 'POST',
           headers: {
@@ -655,14 +680,14 @@
           signal: decController ? decController.signal : undefined,
         });
         if (decTimeout) clearTimeout(decTimeout);
-        if (!decRes.ok) continue;
+        if (!decRes.ok) return null;
 
         var decText = await decRes.text();
         var decData = null;
         try {
           decData = JSON.parse(decText);
         } catch (_) {
-          continue;
+          return null;
         }
 
         var streams = (decData && decData.result && decData.result.data && decData.result.data.stream) || [];
@@ -673,7 +698,7 @@
             break;
           }
         }
-        if (!hlsStream || !hlsStream.playlist) continue;
+        if (!hlsStream || !hlsStream.playlist) return null;
 
         var streamHeaders = {
           Origin: 'https://cinejoy.pk',
@@ -681,9 +706,9 @@
           'User-Agent': USER_AGENT,
         };
 
-        // Check stream playability
-        var playable = await isStreamPlayable(hlsStream.playlist, streamHeaders);
-        if (!playable) continue;
+        // Check stream playability & reuse fetched master.m3u8 text (avoid double fetch)
+        var m3u8Text = await fetchPlayableM3u8(hlsStream.playlist, streamHeaders);
+        if (!m3u8Text) return null;
 
         // Extract subtitles
         var subtitles = [];
@@ -700,18 +725,12 @@
           }
         }
 
-        // Fetch master.m3u8 text to parse resolution qualities
+        // Parse resolution qualities from already-fetched master.m3u8 text
         var qualities = [{ quality: 'Auto', url: hlsStream.playlist }];
         try {
-          var m3u8Res = await fetch(hlsStream.playlist, {
-            headers: streamHeaders,
-          });
-          if (m3u8Res.ok) {
-            var m3u8Text = await m3u8Res.text();
-            var parsed = await parseM3u8Qualities(m3u8Text, hlsStream.playlist);
-            if (parsed.length > 1) {
-              qualities = parsed;
-            }
+          var parsed = await parseM3u8Qualities(m3u8Text, hlsStream.playlist);
+          if (parsed.length > 1) {
+            qualities = parsed;
           }
         } catch (e) {}
 
@@ -746,6 +765,16 @@
         }
       } catch (err) {
         console.warn(TAG + ' ⚠️ Server ' + server + ' failed: ' + (err.message || err));
+      }
+      return null;
+    }
+
+    // Query servers in parallel batches of 3 (preserving priority order) so one slow server doesn't stall the rest
+    for (var bi = 0; bi < servers.length; bi += 3) {
+      var batch = servers.slice(bi, bi + 3);
+      var batchResults = await Promise.all(batch.map(tryServer));
+      for (var ri = 0; ri < batchResults.length; ri++) {
+        if (batchResults[ri]) return batchResults[ri];
       }
     }
 

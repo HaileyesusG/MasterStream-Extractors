@@ -531,7 +531,7 @@
       return null;
     }
 
-    var defaultServers = ['Light', 'Nebula', 'Solara'];
+    var defaultServers = ['Nebula', 'Light', 'Solara'];
     async function getWingServers() {
       var now = Date.now();
       if (serversCache && now < serversCacheExpiry) return serversCache;
@@ -769,7 +769,8 @@
       return null;
     }
 
-    // Start Light + Nebula immediately at +0ms (don't wait for getWingServers or Turkish check to start network I/O)
+    // Start Nebula + Light immediately at +0ms (don't wait for getWingServers or Turkish check to start network I/O)
+    // Nebula is primary: return Nebula immediately if it succeeds; if Light finishes first, wait up to 3s for Nebula.
     var primaryPicked = await new Promise(function (resolve) {
       var doneCount = 0;
       var resolved = false;
@@ -781,7 +782,7 @@
         if (graceTimer) clearTimeout(graceTimer);
         resolve(val);
       }
-      ['Light', 'Nebula'].forEach(function (srv, idx) {
+      ['Nebula', 'Light'].forEach(function (srv, idx) {
         tryServer(srv).then(function (res) {
           results[idx] = res || null;
           doneCount++;

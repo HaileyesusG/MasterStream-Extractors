@@ -1100,8 +1100,7 @@
           var cjRes = await cjExt.extract(tmdbId, imdbId, title || 'Lupin', isTvShow, season, episode, year);
           if (cjRes && cjRes.url) {
             console.log(TAG + ' ✅ Lupin S' + season + ': successfully extracted English stream via CineJoy');
-            var res = Object.assign({}, cjRes, { provider: 'LordFlix' });
-            return await attachAmharicAudioTrack(res, tmdbId, isTvShow, season, episode, title);
+            return Object.assign({}, cjRes, { provider: 'LordFlix', isPlayableVerified: true });
           }
         } catch (e) {
           console.warn(TAG + ' ⚠️ CineJoy delegation failed: ' + (e.message || e));

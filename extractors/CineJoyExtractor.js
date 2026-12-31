@@ -185,8 +185,11 @@
     if (!url) return false;
     try {
       var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      var timeoutId = controller ? setTimeout(function () { try { controller.abort(); } catch (e) {} }, 4000) : null;
-      var reqHeaders = Object.assign({}, headers || {}, { 'Range': 'bytes=0-10' });
+      var timeoutId = controller ? setTimeout(function () { try { controller.abort(); } catch (e) {} }, 5500) : null;
+      var isHls = /\.m3u8(\?|$)/i.test(url);
+      var reqHeaders = isHls
+        ? Object.assign({}, headers || {})
+        : Object.assign({}, headers || {}, { 'Range': 'bytes=0-10' });
       var res = await fetch(url, {
         method: 'GET',
         headers: reqHeaders,
@@ -430,17 +433,17 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
           var sId = (sItem && sItem.id) || sItem;
           var sLabel = (sItem && sItem.label) || sId;
 
-          // If this is Edge and initial page load already provided Edge stream, verify it before breaking
+          // If this is Edge and initial page load already provided Edge HLS stream, verify it before breaking;
+          // if it fails or is empty, fall through to query /api/sources?provider=sId instead of skipping Edge.
           var isEdge = (sLabel.toLowerCase() === 'edge' || sId === 'singularity' || sId === 'evion' || sId === 'edge');
           if (isEdge && initialStreams.length > 0) {
             var initUrl = initialStreams[0] && initialStreams[0].url;
-            if (initUrl && (await isStreamPlayable(initUrl, getProbeHeaders(initUrl)))) {
+            if (initUrl && !/\.mp4(\?|$)/i.test(initUrl) && (await isStreamPlayable(initUrl, getProbeHeaders(initUrl)))) {
               console.log(TAG + ' \u2705 [' + sLabel + '] Using ready initial stream (' + initialStreams.length + ' streams)');
               streams = initialStreams;
               break;
             }
-            console.warn(TAG + ' ⚠️ [' + sLabel + '] initial stream failed health check — trying next server');
-            continue;
+            console.warn(TAG + ' ⚠️ [' + sLabel + '] initial stream unavailable — querying /api/sources for ' + sId);
           }
 
           try {
@@ -465,8 +468,12 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
               var sText = await sRes.text();
               var sData = decryptPayload(sText);
               if (sData && Array.isArray(sData.streams) && sData.streams.length > 0) {
-                var srvUrl = sData.streams[0] && sData.streams[0].url;
-                if (srvUrl && (await isStreamPlayable(srvUrl, getProbeHeaders(srvUrl)))) {
+                // Probe up to 4 candidate streams in parallel so a single dead quality/language doesn't reject the whole server
+                var probeSlice = sData.streams.slice(0, 4);
+                var probeFlags = await Promise.all(probeSlice.map(function (st) {
+                  return st && st.url ? isStreamPlayable(st.url, getProbeHeaders(st.url)) : Promise.resolve(false);
+                }));
+                if (probeFlags.indexOf(true) !== -1) {
                   console.log(TAG + ' \u2705 [' + sLabel + '] Got ' + sData.streams.length + ' streams');
                   streams = streams.concat(sData.streams);
                   break;
@@ -1176,7 +1183,7 @@ async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode
 
       var isHakuna = /hakunaymatata\.com/i.test(primaryUrl);
       var playbackHeaders = isHakuna
-        ? { Referer: '' }
+        ? { 'User-Agent': USER_AGENT, Referer: '' }
         : {
             'User-Agent': USER_AGENT,
             Referer: DOMAIN + '/',

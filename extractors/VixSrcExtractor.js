@@ -67,15 +67,23 @@
     if (!url) return false;
     try {
       var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      var timeoutId = controller ? setTimeout(function () { try { controller.abort(); } catch (e) {} }, 4000) : null;
-      var reqHeaders = Object.assign({}, headers || {}, { 'Range': 'bytes=0-10' });
+      var timeoutId = controller ? setTimeout(function () { try { controller.abort(); } catch (e) {} }, 5500) : null;
+      var isHls = /\.m3u8(\?|$)/i.test(url);
+      var reqHeaders = isHls
+        ? Object.assign({}, headers || {})
+        : Object.assign({}, headers || {}, { 'Range': 'bytes=0-10' });
       var res = await fetch(url, {
         method: 'GET',
         headers: reqHeaders,
         signal: controller ? controller.signal : undefined
       });
       if (timeoutId) clearTimeout(timeoutId);
-      return res.status >= 200 && res.status < 400;
+      if (res.status < 200 || res.status >= 400) return false;
+      if (isHls) {
+        var text = await res.text();
+        return text.indexOf('#EXTM3U') !== -1;
+      }
+      return true;
     } catch (e) {
       return false;
     }
@@ -84,11 +92,14 @@
   async function attachAmharicAudioTrack(result, tmdbId, isTvShow, season, episode, title) {
     if (!result || !result.url) return null;
 
-    // Validate that the primary stream is actually playable before returning success or attaching any dub!
-    var isPlayable = await isStreamPlayable(result.url, result.headers);
-    if (!isPlayable) {
-      console.warn(TAG + ' ⚠️ Primary stream health check failed (unplayable/403/dead) — rejecting result');
-      return null;
+    if (!result.isPlayableVerified) {
+      // Validate that the primary stream is actually playable before returning success or attaching any dub!
+      var isPlayable = await isStreamPlayable(result.url, result.headers);
+      if (!isPlayable) {
+        console.warn(TAG + ' ⚠️ Primary stream health check failed (unplayable/403/dead) — rejecting result');
+        return null;
+      }
+      result.isPlayableVerified = true;
     }
 
     try {
@@ -204,12 +215,16 @@
 
       console.log(TAG + ' 🚀 Calling VixSrc API: ' + apiUrl);
 
+      var apiCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var apiTimer = apiCtrl ? setTimeout(function () { try { apiCtrl.abort(); } catch (e) {} }, 6000) : null;
       var apiResp = await fetch(apiUrl, {
         headers: {
           'User-Agent': USER_AGENT,
           'Referer': DOMAIN + '/'
-        }
+        },
+        signal: apiCtrl ? apiCtrl.signal : undefined
       });
+      if (apiTimer) clearTimeout(apiTimer);
 
       if (!apiResp.ok) {
         console.warn(TAG + ' ❌ API HTTP ' + apiResp.status);
@@ -225,12 +240,16 @@
       var embedUrl = DOMAIN + apiData.src;
       console.log(TAG + ' 📄 Fetching embed page: ' + embedUrl);
 
+      var embedCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var embedTimer = embedCtrl ? setTimeout(function () { try { embedCtrl.abort(); } catch (e) {} }, 6000) : null;
       var embedResp = await fetch(embedUrl, {
         headers: {
           'User-Agent': USER_AGENT,
           'Referer': isTv ? DOMAIN + '/tv/' + tmdbId + '/' + s + '/' + e : DOMAIN + '/movie/' + tmdbId
-        }
+        },
+        signal: embedCtrl ? embedCtrl.signal : undefined
       });
+      if (embedTimer) clearTimeout(embedTimer);
 
       if (!embedResp.ok) {
         console.warn(TAG + ' ❌ Embed HTTP ' + embedResp.status);
@@ -310,7 +329,8 @@
           provider: 'VixSrc',
           headers: playbackHeaders,
           subtitles: subtitles,
-          qualities: qualities
+          qualities: qualities,
+          isPlayableVerified: qualities.length > 1
         };
 
         var vsFinal = await attachAmharicAudioTrack(vixSrcResult, tmdbId, isTv, s, e, title);

@@ -18,6 +18,7 @@
   var SERVERS = [
     { key: 'flixhq', name: 'Beta (FlixHQ)', moviePath: '/flixhq/movie', tvPath: '/flixhq/tv' },
     { key: 'primesrc', name: 'Prime', moviePath: '/primesrc/movie', tvPath: '/primesrc/tv' },
+    { key: 'hexa', name: 'Hexa', moviePath: '/primesrc-prem/movie', tvPath: '/primesrc-prem/tv' },
     { key: 'yflix', name: 'Catflix', moviePath: '/yflix/movie', tvPath: '/yflix/tv' },
     { key: 'rogflix', name: 'Filxer', moviePath: '/rogflix/movie', tvPath: '/rogflix/tv' },
     { key: 'ophim', name: 'Lamda', moviePath: '/ophim/movie', tvPath: '/ophim/tv' },

@@ -1,5 +1,5 @@
 {
-    "version":  488,
+    "version":  489,
     "providerPriority":  [
                              "LordFlix",
                              "CineJoy ",
@@ -36,7 +36,7 @@
                                    },
                       "Videasy":  {
                                       "file":  "extractors/VideasyExtractor.js",
-                                      "hash":  "C74801BE74C0F77F63678517578DF19D",
+                                      "hash":  "E118426A5867601C5BD3D5F79ED5C0FB",
                                       "referer":  "https://cinejoy.pk/",
                                       "origin":  "https://cinejoy.pk",
                                       "nativeMode":  false,

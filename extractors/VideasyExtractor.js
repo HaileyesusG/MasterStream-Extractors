@@ -16,12 +16,12 @@
   var TMDB_KEY = 'a2dc7e427ce7dc4a54a518f239a51909';
 
   var SERVERS = [
-    { key: 'flixhq', name: 'Beta (FlixHQ)', moviePath: '/flixhq/movie', tvPath: '/flixhq/tv' },
-    { key: 'primesrc', name: 'Prime', moviePath: '/primesrc/movie', tvPath: '/primesrc/tv' },
     { key: 'hexa', name: 'Hexa', moviePath: '/primesrc-prem/movie', tvPath: '/primesrc-prem/tv' },
+    { key: 'primesrc', name: 'Alfa', moviePath: '/primesrc/movie', tvPath: '/primesrc/tv' },
+    { key: 'ophim', name: 'Ophim (Lamda)', moviePath: '/ophim/movie', tvPath: '/ophim/tv' },
+    { key: 'flixhq', name: 'Beta (FlixHQ)', moviePath: '/flixhq/movie', tvPath: '/flixhq/tv' },
     { key: 'yflix', name: 'Catflix', moviePath: '/yflix/movie', tvPath: '/yflix/tv' },
     { key: 'rogflix', name: 'Filxer', moviePath: '/rogflix/movie', tvPath: '/rogflix/tv' },
-    { key: 'ophim', name: 'Lamda', moviePath: '/ophim/movie', tvPath: '/ophim/tv' },
     { key: 'vidzee', name: 'Gama', moviePath: '/vidzee/movie', tvPath: '/vidzee/tv' },
     { key: 'nextgen', name: 'Zeta', moviePath: '/nextgencloudfabric/movie', tvPath: '/nextgencloudfabric/tv' },
     { key: 'allmovies', name: 'Delta', moviePath: '/allmovies/movie', tvPath: '/allmovies/tv' },

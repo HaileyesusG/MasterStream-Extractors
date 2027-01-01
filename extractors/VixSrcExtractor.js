@@ -202,6 +202,13 @@
     }
 
     try {
+      // Temporary override: defer TMDB 1003596 (movie) to VideasyExtractor (set false to revert)
+      var DEFER_1003596_TO_VIDEASY = true;
+      if (DEFER_1003596_TO_VIDEASY && !isTv && String(tmdbId) === '1003596') {
+        console.log(TAG + ' ⏭️ Deferring TMDB 1003596 to VideasyExtractor');
+        return null;
+      }
+
       if (isTv && (await isTurkishTvSeries(tmdbId))) {
         console.log(TAG + ' 🇹🇷 Skipping Turkish TV series (' + tmdbId + ') — VidSrcCC is the dedicated Turkish provider');
         return null;

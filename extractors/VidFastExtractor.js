@@ -781,6 +781,17 @@
         return null;
       }
 
+      // Temporary override: defer TMDB 1003596 (movie) to VideasyExtractor (set false to revert)
+      var DEFER_1003596_TO_VIDEASY = true;
+      if (
+        DEFER_1003596_TO_VIDEASY &&
+        !isTv &&
+        (String(tmdbId) === '1003596' || String(imdbId) === 'tt21357150')
+      ) {
+        console.log(TAG + ' ⏭️ Deferring TMDB 1003596 to VideasyExtractor');
+        return null;
+      }
+
       // Temporary override: defer Tyler Perry's Sistas (TMDB 94686) S6E12 & S6E13 to VixSrcExtractor (set false to revert)
       var DEFER_94686_S6_E12_E13_TO_VIXSRC = true;
       if (

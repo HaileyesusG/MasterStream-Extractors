@@ -1,5 +1,5 @@
 {
-    "version":  490,
+    "version":  491,
     "providerPriority":  [
                              "LordFlix",
                              "CineJoy ",
@@ -17,7 +17,7 @@
     "providers":  {
                       "CineJoy":  {
                                       "file":  "extractors/CineJoyExtractor.js",
-                                      "hash":  "D774EF1B71D601C095B236A99D879975",
+                                      "hash":  "9E405C352F7AB4F88C5683CAABC06146",
                                       "webBaseUrl":  "https://vidly.pro/",
                                       "nativeMode":  false,
                                       "mediaTypes":  [
@@ -36,7 +36,7 @@
                                    },
                       "Videasy":  {
                                       "file":  "extractors/VideasyExtractor.js",
-                                      "hash":  "E27A0730F276E0106E2C535BF2010584",
+                                      "hash":  "10CDAF4613552D599CCF550BBAFDDE02",
                                       "referer":  "https://cinejoy.pk/",
                                       "origin":  "https://cinejoy.pk",
                                       "nativeMode":  false,
@@ -47,7 +47,7 @@
                                   },
                       "VidFast":  {
                                       "file":  "extractors/VidFastExtractor.js",
-                                      "hash":  "362CA63E1ECD51BADDC7869FB2DF72EC",
+                                      "hash":  "9A5B96CB052405BC15B2707188F33D93",
                                       "nativeMode":  false,
                                       "mediaTypes":  [
                                                          "movie",
@@ -56,7 +56,7 @@
                                   },
                       "Vidlink":  {
                                       "file":  "extractors/VidlinkExtractor.js",
-                                      "hash":  "2DBF0A2DB0FDA610B1F2BD3A7C8DEEB5",
+                                      "hash":  "CB7FC441097CCFC9FE1A1EEF8C531A57",
                                       "nativeMode":  false,
                                       "mediaTypes":  [
                                                          "movie",
@@ -65,7 +65,7 @@
                                   },
                       "VixSrc":  {
                                      "file":  "extractors/VixSrcExtractor.js",
-                                     "hash":  "A38FEE96F85ADF2F6773B35F08E09BBB",
+                                     "hash":  "CF2689494F605D38009A0D3AF550E4B5",
                                      "nativeMode":  false,
                                      "mediaTypes":  [
                                                         "movie",
@@ -83,7 +83,7 @@
                                    },
                       "LordFlix":  {
                                        "file":  "extractors/LordFlixExtractor.js",
-                                       "hash":  "2A27C4006EEA94E1B607CD7943E7BC75",
+                                       "hash":  "0CB9A033224C188AEB1D57E3D2F38DAE",
                                        "mediaTypes":  [
                                                           "movie",
                                                           "tv"

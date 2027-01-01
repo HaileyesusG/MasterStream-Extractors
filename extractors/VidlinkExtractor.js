@@ -152,6 +152,16 @@ async function extract(tmdbId, arg1, arg2, arg3, arg4, arg5, arg6) {
     }
 
     var isTvShow = isTv === true || String(isTv) === 'true' || String(isTv) === 'tv';
+    // Temporary override: defer TMDB 1003596 (movie) to VideasyExtractor (set false to revert)
+    var DEFER_1003596_TO_VIDEASY = true;
+    if (
+      DEFER_1003596_TO_VIDEASY &&
+      !isTvShow &&
+      (String(tmdbId) === '1003596' || String(imdbId) === 'tt21357150')
+    ) {
+      console.log(TAG + ' ⏭️ Deferring TMDB 1003596 to VideasyExtractor');
+      return null;
+    }
     var s = Number(season || 1);
     var e = Number(episode || 1);
 

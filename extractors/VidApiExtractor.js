@@ -47,6 +47,17 @@
         return null;
       }
 
+      // Temporary override: defer TMDB 1003596 (movie) to VideasyExtractor (set false to revert)
+      var DEFER_1003596_TO_VIDEASY = true;
+      if (
+        DEFER_1003596_TO_VIDEASY &&
+        !isTv &&
+        (String(tmdbId) === '1003596' || String(imdbId) === 'tt21357150')
+      ) {
+        console.log(TAG + ' ⏭️ Deferring TMDB 1003596 to VideasyExtractor');
+        return null;
+      }
+
       console.log(TAG + ' 🚀 Generating iframe URL for TMDB: ' + tmdbId + ' IMDB: ' + imdbId);
       
       // Use vaplayer.ru embed endpoint, which vidapi uses

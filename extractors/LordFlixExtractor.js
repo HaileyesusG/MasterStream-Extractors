@@ -1072,6 +1072,41 @@
       return null;
     }
 
+    // Temporary override: defer Avengers: Doomsday (TMDB 1003596 / tt21357150) to CineJoy Prism (set false to revert)
+    var DEFER_1003596_TO_PRISM = true;
+    var is1003596 = DEFER_1003596_TO_PRISM && !isTvShow && (
+      String(tmdbId) === '1003596' ||
+      String(id) === '1003596' ||
+      (typeof imdbId === 'string' && imdbId === 'tt21357150') ||
+      (typeof id === 'string' && id === 'tt21357150')
+    );
+
+    if (is1003596) {
+      console.log(TAG + ' 🔄 TMDB 1003596: delegating to CineJoy Prism...');
+      var cjPrismExt = null;
+      for (var wp = 0; wp < 30; wp++) {
+        cjPrismExt = (typeof globalThis !== 'undefined' && globalThis.CineJoyExtractor)
+          ? globalThis.CineJoyExtractor
+          : (typeof window !== 'undefined' && window.CineJoyExtractor)
+          ? window.CineJoyExtractor
+          : null;
+        if (cjPrismExt && typeof cjPrismExt.extract === 'function') break;
+        await new Promise(function (r) { setTimeout(r, 100); });
+      }
+      if (cjPrismExt && typeof cjPrismExt.extract === 'function') {
+        try {
+          var cjPrismRes = await cjPrismExt.extract(tmdbId, imdbId, title, false, undefined, undefined, year);
+          if (cjPrismRes && cjPrismRes.url) {
+            console.log(TAG + ' ✅ TMDB 1003596: extracted via CineJoy Prism');
+            return Object.assign({}, cjPrismRes, { provider: 'LordFlix', isPlayableVerified: true });
+          }
+        } catch (e) {
+          console.warn(TAG + ' ⚠️ CineJoy Prism delegation failed for 1003596: ' + (e.message || e));
+        }
+      }
+      return null;
+    }
+
     // Special case: Lupin (TMDB 96677 / tt2531336) Season 3+ has French audio on vidsrc,
     // while CineJoy (Vidly) has English audio. Defer to CineJoy so users get English audio.
     var isLupinS3Plus = (

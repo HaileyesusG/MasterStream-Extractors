@@ -1,5 +1,5 @@
 {
-    "version":  487,
+    "version":  488,
     "providerPriority":  [
                              "Videasy",
                              "LordFlix",
@@ -36,7 +36,7 @@
                                    },
                       "Videasy":  {
                                       "file":  "extractors/VideasyExtractor.js",
-                                      "hash":  "C74801BE74C0F77F63678517578DF19D",
+                                      "hash":  "CC6A59749AC859FAEC0E23BD6CA7DBC0",
                                       "referer":  "https://cinejoy.pk/",
                                       "origin":  "https://cinejoy.pk",
                                       "nativeMode":  false,
@@ -83,7 +83,7 @@
                                    },
                       "LordFlix":  {
                                        "file":  "extractors/LordFlixExtractor.js",
-                                       "hash":  "99633EB17A431AB261118F619B9D9650",
+                                       "hash":  "2A27C4006EEA94E1B607CD7943E7BC75",
                                        "mediaTypes":  [
                                                           "movie",
                                                           "tv"
